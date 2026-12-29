@@ -33,7 +33,7 @@ function setup() {
       return require(name);
     }
   };
-  vm.runInNewContext(source + "\nthis.rows = launcherRows;", context);
+  vm.runInNewContext(source + "\nthis.rows = launcherRows; this.api = { useLanguage, tr, TEXT, groupWindows, WindowDockerView };", context);
   const plugin = new context.module.exports();
   Object.assign(plugin, {
     pathPrefix: "test:", activating: new Set(), pinnedRibbonEls: new Map(),
@@ -44,7 +44,7 @@ function setup() {
     saveSettings() {}, refreshRibbonIcons() {},
     openNewWindowDockerLeaf: async right => ({view:{dockWindow: hwnd => docked.push([hwnd, right])}})
   });
-  return { rows: context.rows, plugin, notices, launches, docked, leaves, revealed, local };
+  return { api: context.api, rows: context.rows, plugin, notices, launches, docked, leaves, revealed, local };
 }
 
 test("release contains current C# helper", () => {
@@ -235,4 +235,101 @@ test("stale catalog rechecks running windows and never starts a missing target",
   await plugin.activateOrTogglePinnedApp({...excel,appKey:"excel"},null,view);
   assert.equal(launches.length,0);
   assert.match(notices[0],/失效/);
+});
+
+test("all translations preserve parameters and unsupported languages fall back to English", () => {
+  const {api} = setup();
+  for (const [name, translations] of Object.entries(api.TEXT)) {
+    assert.equal(translations.length, 4, name);
+    for (const text of translations) {
+      assert.ok(text.trim(), name);
+      assert.deepEqual(text.match(/\{\d+\}/g)?.sort(), translations[0].match(/\{\d+\}/g)?.sort(), name);
+    }
+  }
+  for (const [code, label] of [["de-DE","Andocken"],["ja","埋込"],["zh-CN","嵌入"],["fr","Dock"]]) {
+    api.useLanguage(code);
+    assert.equal(api.tr("dock"), label);
+    assert.ok(api.tr("openError", "a{1}", "b").includes("a{1}"));
+  }
+});
+
+test("same-title HWNDs stay selectable and states stay separate", () => {
+  const {api, rows} = setup();
+  const leaves = [{view:{dockedHwnd:"40",dockedProcess:"WINWORD",dockedTitle:"Doc"}}];
+  const groups = api.groupWindows(rows(leaves, [win,{...win,hwnd:"43"}], [installed], [], ""));
+  assert.equal(groups.length,2);
+  assert.deepEqual(Array.from(groups[1].entries,w=>w.hwnd), ["42","43"]);
+  assert.equal(groups[0].entries[0].state,"docked");
+});
+
+test("reordering pins persists the target order and leaves launch paths intact", async () => {
+  const {plugin,local} = setup();
+  plugin.settings.pinnedApps=[word,{appKey:"b"},{appKey:"c"}];
+  local.set("test:winword",exe);
+  let saves=0;
+  plugin.saveSettings=async()=>saves++;
+  await plugin.reorderPin("winword","c");
+  assert.deepEqual(plugin.settings.pinnedApps.map(p=>p.appKey),["b","c","winword"]);
+  await plugin.reorderPin("winword","b");
+  await plugin.reorderPin("winword","winword");
+  await plugin.reorderPin("missing","b");
+  assert.equal(saves,2);
+  assert.equal(plugin.launchPath("winword"),exe);
+  assert.equal(plugin.settings.pinnedApps[0],word);
+});
+
+test("drag release clears only the matching view and never sends a second undock", () => {
+  const {api,plugin} = setup();
+  const v = new api.WindowDockerView({updateHeader(){}},plugin);
+  let saved=0, renders=0;
+  plugin.scheduleOverlaySync=()=>{};
+  plugin.app.workspace.requestSaveLayout=()=>saved++;
+  Object.assign(v,{app:plugin.app,leaf:{updateHeader(){}},dockedHwnd:"42",dockedTitle:"Doc",
+    dockedProcess:"WINWORD",renderViewportContent(){renders++;}});
+  v.handleBridgeEvent({event:"drag_released",hwnd:"43"});
+  assert.equal(v.dockedHwnd,"42");
+  v.handleBridgeEvent({event:"drag_released",hwnd:"42"});
+  v.handleBridgeEvent({event:"drag_released",hwnd:"42"});
+  assert.equal(v.dockedHwnd,null);
+  assert.equal(v.getState().dockedProcess,"");
+  assert.equal(v.getState().dockedTitle,"");
+  assert.equal(saved,1);
+  assert.equal(renders,1);
+});
+
+test("only a visible matching container accepts a drop and disabled zones unregister", async () => {
+  const {api,plugin,docked} = setup();
+  const v = new api.WindowDockerView({},plugin);
+  plugin.settings.enableDragToDock=true;
+  v.dockWindow=hwnd=>docked.push(hwnd);
+  v.isViewportVisible=()=>true;
+  const drop={event:"drag_dropped",viewId:v.viewId,hwnd:"55"};
+  v.handleBridgeEvent({...drop,viewId:"different"});
+  v.isPicking=true;
+  v.handleBridgeEvent(drop);
+  v.isPicking=false;
+  v.handleBridgeEvent(drop);
+  plugin.settings.enableDragToDock=false;
+  v.handleBridgeEvent(drop);
+  assert.deepEqual(docked,["55"]);
+  v.lastDragKey="registered";
+  const sent=[];
+  plugin.bridge.send=async(cmd,opts)=>sent.push([cmd,opts.enabled]);
+  await v.syncDragZoneRect();
+  assert.deepEqual(sent,[["set_drag_zone",false]]);
+});
+
+test("physical viewport accounts for grip and changes to monitor scaling", () => {
+  const {api,plugin}=setup();
+  const v=new api.WindowDockerView({},plugin);
+  const screen={devicePixelRatio:1.5};
+  v.viewportEl={isConnected:true,ownerDocument:{defaultView:screen},
+    getBoundingClientRect:()=>({left:100,top:50,width:400,height:300})};
+  v.gripEl={getBoundingClientRect:()=>({height:24})};
+  v.dockedHwnd="42";
+  assert.deepEqual({...v.computePhysicalViewportRect()},{x:150,y:111,width:600,height:414,visible:true});
+  screen.devicePixelRatio=2;
+  assert.equal(v.computePhysicalViewportRect().height,552);
+  v.dockedHwnd=null;
+  assert.equal(v.computePhysicalViewportRect().height,600);
 });

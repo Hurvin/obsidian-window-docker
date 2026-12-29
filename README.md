@@ -10,6 +10,24 @@
 
 ## ✨ Features
 
+### Two-way dragging in 1.3.0
+
+- **Dock** by dragging a desktop window onto an empty Window Docker pane. Release over the highlighted pane or its header. The location at release determines which split receives the window.
+- **Undock** by dragging a standard title bar outside Obsidian. For frameless apps, custom title bars or a maximized workspace, drag the strip above the window outside its pane. Return to the pane before releasing, or press Esc, to cancel.
+- A drop restores a visible window at the pointer, bounded by the destination monitor’s work area. The undock button and normal tab close retain the original placement behavior. Dragging in and out have separate switches in settings.
+- Expand a group to choose an individual window. Search expands matching groups. Drag one pinned icon onto another, or use the grips in settings to reorder shortcuts.
+- The interface follows Obsidian. Choose English, Simplified Chinese, Japanese or German in settings and reload the plugin to override it. Other languages default to English.
+
+### 日本語
+
+デスクトップのウィンドウを空のペインにドラッグするとドッキングできます。解除するにはタイトルバーを Obsidian の外へ、または上部のハンドルをペインの外へドラッグします。Esc でキャンセルできます。設定で表示言語を選択し、プラグインを再読み込みしてください。
+
+### Deutsch
+
+Ein Fenster zum Andocken auf einen leeren Bereich ziehen. Zum Abdocken die Titelleiste aus Obsidian oder den Griff oben aus dem Bereich ziehen. Esc bricht den Vorgang ab. Nach der Sprachauswahl in den Einstellungen das Plugin neu laden.
+
+### Window management
+
 - **Native Tab & Sidebar Integration**:
   - Dock external desktop windows into main workspace tabs, split panes, or the left/right sidebars.
   - Automatically hides docked windows when switching to another tab or minimizing Obsidian, and seamlessly restores and resizes them when switching back.
@@ -42,13 +60,21 @@ Only local EXE files are launched, without arguments. Browser tabs, Store apps a
 
 ### How the Native Win32 Helper Works (Zero External Dependencies)
 
-Upon first launch, the plugin extracts its embedded helper as `Win32Helper-1.2.0.cs` and compiles `Win32Helper-1.2.0.exe` locally using the standard Windows built-in .NET Framework C# compiler (`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`). All C# source code is 100% open-source and included in [`Win32Helper.cs`](./Win32Helper.cs).
+Upon first launch, the plugin extracts its embedded helper as `Win32Helper-1.3.0.cs` and compiles `Win32Helper-1.3.0.exe` locally using the standard Windows built-in .NET Framework C# compiler (`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`). All C# source code is 100% open-source and included in [`Win32Helper.cs`](./Win32Helper.cs).
 
 ---
 
 ## ✨ 核心功能（中文说明）
 
 将 Windows 电脑上的**任意外部桌面窗口**（如 **微信 WeChat**、**FlClash**、**Edge 浏览器**、**ChatGPT**、**Antigravity**、**QQ**、终端、播放器等）直接拖拽或固定到 **Obsidian 的标签页（Tab）与左右侧边栏**中，像原生 Obsidian 标签页一样支持分屏、标签页切换、侧边栏折叠与自动尺寸同步。
+
+### 1.3.0 双向拖拽
+
+- **拖入**。拖动桌面窗口到空容器或其标题区，看到高亮后松手。分屏时以松手位置为准。
+- **拖出**。将系统标题栏拖到 Obsidian 外再松手。自绘标题栏、无边框应用和最大化工作区可用上方手柄，拖出当前面板即可。松手前拖回原区域或按 Esc 可取消。
+- 拖出时窗口在落点所在显示器的可用区域内展开。点击释放按钮或关闭标签页仍恢复原位置和状态。拖入、拖出可分别在设置里关闭。
+- 同一应用的多个窗口按状态分组，点击展开，搜索时自动展开。将固定图标拖到另一个图标上，或使用设置中各行的手柄排序。
+- 默认跟随 Obsidian 的语言，支持简体中文、英语、日语和德语，其他语言回退至英语。也可在设置中手动选择，重新加载插件生效。
 
 ### 1.2.0 应用搜索
 

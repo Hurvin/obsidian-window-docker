@@ -459,3 +459,95 @@
   width: 14px;
   height: 14px;
 }
+
+/* The grip occupies its own strip above the native HWND, including in child mode. */
+.window-docker-viewport.is-docked {
+  justify-content: flex-start;
+}
+
+.window-docker-grip {
+  box-sizing: border-box;
+  width: 100%;
+  height: 24px;
+  flex: 0 0 24px;
+  line-height: 24px;
+  padding: 0 8px;
+  font-size: var(--font-ui-smaller, 12px);
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: grab;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+
+.window-docker-grip::before {
+  content: "⠿";
+  margin-inline-end: 6px;
+}
+
+.window-docker-grip:active {
+  cursor: grabbing;
+}
+
+.window-docker-grip.is-ready {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.window-docker-viewport.is-drop-target {
+  box-shadow: inset 0 0 0 3px var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.window-docker-window-items .window-docker-group {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  flex: 0 0 auto;
+  width: 100%;
+  height: auto;
+  padding: 7px 8px;
+  color: var(--text-normal);
+  background: var(--background-secondary);
+  border-radius: var(--radius-s, 4px);
+  font-size: var(--font-ui-small, 13px);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.window-docker-group span:last-child {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.window-docker-window-item.is-grouped {
+  margin-inline-start: 12px;
+  border-inline-start: 2px solid var(--background-modifier-border);
+}
+
+.window-docker-sort-grip {
+  cursor: grab;
+  color: var(--text-muted);
+}
+
+.window-docker-sort-target {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+.window-docker-viewport .window-docker-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  white-space: normal;
+}
+
+.window-docker-window-item-actions .window-docker-mini-btn {
+  white-space: nowrap;
+}

@@ -20,15 +20,134 @@ const fs = require("fs");
 const VIEW_TYPE_WINDOW_DOCKER = "window-docker-view";
 const LOCAL_EXE = /^[a-z]:\\[^:*?"<>|]+\.exe$/i;
 
+// Each row is Simplified Chinese, English, Japanese, German. Never translate identifiers.
+const TEXT = {
+  untitled: ["未命名窗口", "Untitled window", "無題のウィンドウ", "Unbenanntes Fenster"],
+  wechat: ["微信", "WeChat", "WeChat", "WeChat"],
+  docked: ["已嵌入", "Docked", "ドッキング中", "Angedockt"],
+  running: ["运行中", "Running", "実行中", "Aktiv"],
+  installed: ["已安装", "Installed", "インストール済み", "Installiert"],
+  external: ["外部窗口", "External window", "外部ウィンドウ", "Externes Fenster"],
+  compile: ["无法编译 Win32Helper.exe，请检查系统 .NET Framework。", "Could not compile Win32Helper.exe. Check .NET Framework.", "Win32Helper.exe をコンパイルできません。.NET Framework を確認してください。", "Win32Helper.exe konnte nicht kompiliert werden. Bitte .NET Framework prüfen."],
+  missing: ["找不到 Win32Helper.exe 文件，请确认插件目录完整。", "Win32Helper.exe is missing. Check the plugin folder.", "Win32Helper.exe がありません。プラグインフォルダーを確認してください。", "Win32Helper.exe fehlt. Bitte Plugin-Ordner prüfen."],
+  offline: ["Win32Helper 未运行", "Win32Helper is not running", "Win32Helper が実行されていません", "Win32Helper läuft nicht"],
+  timeout: ["Win32Helper 命令超时: {0}", "Win32Helper timed out ({0})", "Win32Helper がタイムアウトしました（{0}）", "Zeitüberschreitung bei Win32Helper ({0})"],
+  pin: ["添加到左侧功能区", "Pin to ribbon", "リボンに固定", "An Symbolleiste anheften"],
+  dockFirst: ["请先在此标签页固定一个外部窗口", "Dock a window in this tab first.", "先にこのタブにウィンドウをドッキングしてください。", "Zuerst ein Fenster in diesem Tab andocken."],
+  options: ["窗口挂载选项", "Docking options", "ドッキング設定", "Andockoptionen"],
+  undock: ["释放还原窗口至桌面", "Return window to desktop", "デスクトップに戻す", "Auf den Desktop zurückholen"],
+  pinned: ["已固定在左侧功能区（点击取消）", "Pinned to ribbon. Click to unpin.", "固定済み。クリックで解除します。", "Angeheftet. Zum Lösen klicken."],
+  pinApp: ["将该应用添加到左侧功能区", "Pin this app to the ribbon", "アプリをリボンに固定", "App an die Symbolleiste anheften"],
+  removeIcon: ["从左侧功能区移除「{0}」图标", "Remove the {0} icon", "{0} のアイコンを削除", "Symbol für {0} entfernen"],
+  pinName: ["将「{0}」添加到左侧功能区", "Pin {0} to ribbon", "{0} をリボンに固定", "{0} anheften"],
+  overlayMode: ["贴合模式 (推荐：兼容微信/自绘窗口)", "Overlay (recommended for custom windows)", "オーバーレイ（独自描画のウィンドウに推奨）", "Überlagerung (empfohlen für eigene Fensterrahmen)"],
+  childMode: ["父子内嵌模式 (SetParent 传统窗口)", "Child window (Win32 SetParent)", "子ウィンドウ（Win32 SetParent）", "Unterfenster (Win32 SetParent)"],
+  borderless: ["隐藏外部窗口自带边框", "Hide the window frame", "ウィンドウ枠を隠す", "Fensterrahmen ausblenden"],
+  opacity: ["窗口透明度: {0}%", "Opacity {0}%", "不透明度 {0}%", "Deckkraft {0} %"],
+  realign: ["重新对齐窗口尺寸", "Fit window to pane", "ペインに合わせる", "Fenster an Bereich anpassen"],
+  moveRight: ["移至右侧边栏", "Move to right sidebar", "右サイドバーに移動", "In die rechte Seitenleiste verschieben"],
+  pickWindow: ["准星点击捕获外部窗口", "Pick an external window", "外部ウィンドウを選択", "Externes Fenster auswählen"],
+  releaseHint: ["松开以释放到桌面 · Esc 取消", "Release to undock · Esc to cancel", "離して解除 · Esc でキャンセル", "Loslassen zum Abdocken · Esc zum Abbrechen"],
+  grip: ["拖出面板以释放窗口", "Drag outside this pane to undock", "ペインの外へドラッグして解除", "Zum Abdocken aus dem Bereich ziehen"],
+  picking: ["当前指向: {0} ({1}) — 单击左键固定，按 ESC 取消", "{0} ({1}) · Click to dock or press Esc to cancel", "{0}（{1}）· クリックでドッキング、Esc でキャンセル", "{0} ({1}) · Zum Andocken klicken, Esc zum Abbrechen"],
+  dropHint: ["松开鼠标即可固定「{0}」", "Release to dock {0}", "離して {0} をドッキング", "Loslassen, um {0} anzudocken"],
+  dropHelp: ["可直接将桌面窗口拖入此区域松开，或从下方列表选择", "Drag a desktop window here or choose one below.", "ここにウィンドウをドラッグするか、下の一覧から選択してください。", "Fenster hierher ziehen oder unten auswählen."],
+  minimized: ["{0} 已最小化收起", "{0} is minimized", "{0} は最小化されています", "{0} ist minimiert"],
+  restoreHelp: ["点击此处或左侧功能区图标即可恢复显示", "Click here or use the ribbon icon to restore.", "ここかリボンのアイコンをクリックして復元します。", "Hier oder auf das Symbol in der Leiste klicken, um das Fenster wiederherzustellen."],
+  restore: ["恢复窗口显示", "Restore window", "ウィンドウを復元", "Fenster wiederherstellen"],
+  gripHint: ["拖出面板后松开，按 Esc 取消", "Release outside the pane. Press Esc to cancel.", "ペインの外で離してください。Esc でキャンセルします。", "Außerhalb loslassen. Esc zum Abbrechen."],
+  dragError: ["无法开始拖动，请使用释放按钮", "Could not start dragging. Use the undock button.", "ドラッグできません。解除ボタンを使用してください。", "Ziehen nicht möglich. Bitte die Schaltfläche zum Abdocken verwenden."],
+  launcher: ["应用与窗口", "Apps and windows", "アプリとウィンドウ", "Apps und Fenster"],
+  cancel: ["取消捕获 (ESC)", "Cancel (Esc)", "キャンセル（Esc）", "Abbrechen (Esc)"],
+  pick: ["准星点击捕获", "Pick window", "ウィンドウを選択", "Fenster auswählen"],
+  favorites: ["常用应用 · 点击图钉添加到左侧功能区", "Quick access · Use the pin to add to the ribbon", "クイックアクセス · ピンでリボンに追加", "Schnellzugriff · Mit der Stecknadel anheften"],
+  search: ["搜索应用、进程或窗口标题…", "Search apps, processes or window titles…", "アプリ、プロセス、タイトルを検索…", "Apps, Prozesse oder Fenstertitel suchen…"],
+  refresh: ["刷新窗口和已安装应用", "Refresh windows and installed apps", "ウィンドウとアプリを更新", "Fenster und Apps aktualisieren"],
+  all: ["全部", "All", "すべて", "Alle"],
+  switchName: ["切换到「{0}」", "Switch to {0}", "{0} に切り替え", "Zu {0} wechseln"],
+  dockName: ["嵌入「{0}」", "Dock {0}", "{0} をドッキング", "{0} andocken"],
+  launchName: ["启动「{0}」", "Launch {0}", "{0} を起動", "{0} starten"],
+  notFound: ["未找到「{0}」，可先固定后选择 EXE", "{0} not found. Pin it and select an EXE.", "{0} が見つかりません。固定して EXE を選択してください。", "{0} nicht gefunden. Anheften und EXE auswählen."],
+  unpinName: ["从左侧功能区移除「{0}」", "Unpin {0}", "{0} の固定を解除", "{0} lösen"],
+  openFirst: ["未检测到正在运行的「{0}」窗口，请先打开该软件后重试", "Open {0} first, then try again.", "{0} を開いてから再試行してください。", "Zuerst {0} öffnen, dann erneut versuchen."],
+  listError: ["窗口列表获取失败，请刷新", "Could not list windows. Refresh to retry.", "ウィンドウ一覧を取得できません。更新してください。", "Fensterliste nicht verfügbar. Bitte aktualisieren."],
+  scanning: ["正在查找本机应用…", "Looking for local apps…", "アプリを検索中…", "Lokale Apps werden gesucht…"],
+  scanError: ["应用列表更新失败，请刷新重试", "Could not update apps. Refresh to retry.", "アプリ一覧を更新できません。再試行してください。", "App-Liste konnte nicht geladen werden. Bitte aktualisieren."],
+  empty: ["没有匹配项，试试其他关键词或筛选条件", "No matches. Try another search or filter.", "該当なし。検索語やフィルターを変更してください。", "Keine Treffer. Suche oder Filter ändern."],
+  unpinPrefix: ["从功能区移除 ", "Unpin ", "固定を解除 ", "Lösen · "],
+  pinPrefix: ["固定到功能区 ", "Pin ", "固定 ", "Anheften · "],
+  switch: ["切换", "Switch", "切替", "Wechseln"],
+  dock: ["嵌入", "Dock", "埋込", "Andocken"],
+  launch: ["启动", "Launch", "起動", "Starten"],
+  more: ["显示更多", "Show more", "さらに表示", "Mehr anzeigen"],
+  readError: ["无法读取窗口列表", "Could not read the window list", "ウィンドウ一覧を読み取れません", "Fensterliste nicht lesbar"],
+  releaseError: ["无法确认窗口已释放，请尝试执行“释放并还原所有已固定的外部窗口”", "Could not confirm release. Try the Undock all command.", "解除を確認できません。すべてのウィンドウを解除してください。", "Abdocken nicht bestätigt. Bitte „Alle Fenster abdocken“ versuchen."],
+  released: ["已释放窗口: {0}", "Undocked {0}", "{0} を解除しました", "{0} abgedockt"],
+  language: ["界面语言", "Interface language", "表示言語", "Sprache"],
+  reload: ["重新加载插件后应用语言设置。", "Reload the plugin to apply the language change.", "言語変更はプラグインの再読み込み後に反映されます。", "Plugin neu laden, um die Sprache zu ändern."],
+  auto: ["跟随 Obsidian", "Follow Obsidian", "Obsidian に合わせる", "Wie Obsidian"],
+  showRibbon: ["在左侧功能区显示通用「新建窗口容器」图标", "Show the new container icon in the ribbon", "新規コンテナのアイコンをリボンに表示", "Symbol für neue Container anzeigen"],
+  showHint: ["若你已将常用应用（如微信等）单独固定到了左侧功能区，可关闭此通用入口图标以保持功能区整洁。", "Hide this icon if you prefer using pinned apps.", "固定アプリのみ使う場合は非表示にできます。", "Ausblenden, wenn nur angeheftete Apps verwendet werden."],
+  defaultMode: ["默认挂载模式", "Default docking mode", "既定のドッキング方式", "Standardmodus"],
+  modeHint: ["贴合模式兼容微信、浏览器等自绘无边框窗口；父子内嵌模式使用 Win32 SetParent。", "Use overlay for browsers and custom frames. Child mode uses Win32 SetParent.", "ブラウザーにはオーバーレイを推奨します。子ウィンドウには Win32 SetParent を使用します。", "Überlagerung für Browser und eigene Rahmen. Unterfenster verwenden Win32 SetParent."],
+  overlay: ["贴合模式 (推荐，兼容微信)", "Overlay (recommended)", "オーバーレイ（推奨）", "Überlagerung (empfohlen)"],
+  child: ["父子内嵌模式 (SetParent)", "Child window (SetParent)", "子ウィンドウ（SetParent）", "Unterfenster (SetParent)"],
+  dragIn: ["支持直接拖拽外部窗口进入空白标签页吸附", "Drag windows in to dock", "ドラッグでドッキング", "Fenster durch Ziehen andocken"],
+  dragInHelp: ["打开空白容器标签页时，用鼠标拖动外部窗口进入该区域松开即可自动固定。", "Drop a desktop window onto an empty container.", "空のコンテナにウィンドウをドロップします。", "Ein Fenster auf einem leeren Container ablegen."],
+  dragOut: ["拖出以释放窗口", "Drag windows out to undock", "ドラッグでドッキング解除", "Fenster durch Ziehen abdocken"],
+  dragOutHelp: ["拖动标题栏到 Obsidian 外，或拖动上方手柄到面板外。按 Esc 取消。", "Drag the title bar outside Obsidian or the grip outside the pane. Esc cancels.", "タイトルバーを Obsidian の外へ、またはハンドルをペインの外へドラッグします。Esc でキャンセル。", "Titelleiste aus Obsidian oder Griff aus dem Bereich ziehen. Esc bricht ab."],
+  quick: ["常用软件快捷入口 (左侧功能区)", "Quick access", "クイックアクセス", "Schnellzugriff"],
+  showName: ["在左侧功能区 (Ribbon) 显示独立的「{0}」专属图标", "Show {0} in the ribbon", "リボンに {0} を表示", "{0} in der Symbolleiste anzeigen"],
+  pins: ["已添加到左侧功能区 (Ribbon) 的独立应用", "Pinned apps", "固定したアプリ", "Angeheftete Apps"],
+  noPins: ["暂未添加独立应用。你可以在上方直接开启常用软件，或在窗口列表中点击「+ 功能区」将任意应用单独放到左侧功能区。", "Pin an app above or use the pin in search results.", "上の一覧か検索結果のピンからアプリを追加できます。", "Oben oder über die Stecknadel in den Suchergebnissen eine App anheften."],
+  noPath: ["未设置启动路径。可选择本机程序，或在应用运行时点击功能区图标。", "Choose an EXE or click the ribbon icon while the app is running.", "EXE を選択するか、実行中にリボンのアイコンをクリックしてください。", "EXE auswählen oder bei laufender App auf das Symbol klicken."],
+  shortcut: ["快捷方式名称", "Shortcut name", "ショートカット名", "Name der Verknüpfung"],
+  choose: ["选择 EXE", "Select EXE", "EXE を選択", "EXE wählen"],
+  tab: ["主工作区标签页", "Main tab", "メインタブ", "Haupttab"],
+  sidebar: ["右侧边栏", "Right sidebar", "右サイドバー", "Rechte Seitenleiste"],
+  remove: ["从左侧功能区移除", "Unpin from ribbon", "リボンから削除", "Von der Symbolleiste lösen"],
+  sort: ["拖动排序", "Drag to reorder", "ドラッグで並べ替え", "Zum Sortieren ziehen"],
+  startError: ["Window Docker 启动失败: {0}", "Window Docker failed to start. {0}", "Window Docker を起動できません。{0}", "Window Docker konnte nicht starten. {0}"],
+  newTab: ["新建外部窗口容器标签页", "Open a new window container tab", "新しいコンテナタブを開く", "Neuen Fenstercontainer als Tab öffnen"],
+  newRight: ["在右侧边栏新建外部窗口容器", "Open a container in the right sidebar", "右サイドバーにコンテナを開く", "Container in der rechten Seitenleiste öffnen"],
+  undockAll: ["释放并还原所有已固定的外部窗口", "Undock and restore all windows", "すべてのウィンドウを解除して復元", "Alle Fenster abdocken und wiederherstellen"],
+  allDone: ["已释放并还原所有固定的外部窗口", "All docked windows restored", "すべてのウィンドウを復元しました", "Alle Fenster wiederhergestellt"],
+  newContainer: ["新建外部窗口容器", "New window container", "新しいウィンドウコンテナ", "Neuer Fenstercontainer"],
+  ribbonHint: ["{0} (左键打开/切换显示，右键选项)", "{0} · Click to open, right-click for options", "{0} · クリックで開く、右クリックで設定", "{0} · Klick zum Öffnen, Rechtsklick für Optionen"],
+  openTab: ["在主标签页打开「{0}」", "Open {0} in a tab", "{0} をタブで開く", "{0} in einem Tab öffnen"],
+  openRight: ["在右侧边栏打开「{0}」", "Open {0} in the right sidebar", "{0} を右サイドバーで開く", "{0} in der rechten Seitenleiste öffnen"],
+  appsError: ["无法读取已安装应用", "Could not list installed apps", "アプリ一覧を取得できません", "App-Liste nicht verfügbar"],
+  added: ["已将「{0}」添加到左侧功能区", "Pinned {0}", "{0} を固定しました", "{0} angeheftet"],
+  removed: ["已从左侧功能区移除「{0}」", "Unpinned {0}", "{0} の固定を解除しました", "{0} gelöst"],
+  localOnly: ["请选择本机磁盘上的 .exe 文件", "Select a local .exe file.", "ローカルの .exe ファイルを選択してください。", "Eine lokale EXE-Datei auswählen."],
+  openError: ["无法打开「{0}」：{1}", "Could not open {0}. {1}", "{0} を開けません。{1}", "{0} konnte nicht geöffnet werden. {1}"],
+  stale: ["启动程序已失效，请刷新应用列表", "The executable is missing. Refresh the app list.", "実行ファイルがありません。一覧を更新してください。", "Programm fehlt. Bitte die App-Liste aktualisieren."],
+  pickExe: ["请为「{0}」选择本机启动程序，或先打开应用再点击图标", "Select an EXE for {0} or open it first and click its icon.", "{0} の EXE を選ぶか、先に起動してアイコンをクリックしてください。", "EXE für {0} auswählen oder die App öffnen und auf ihr Symbol klicken."],
+  waiting: ["正在等待「{0}」的主窗口…", "Waiting for the main window of {0}…", "{0} のメインウィンドウを待っています…", "Warten auf das Hauptfenster von {0}…"],
+  noWindow: ["未找到稳定的主窗口。请检查启动路径、登录提示或托盘，再点击图标。", "No stable window found. Check the path, sign-in prompt or system tray.", "ウィンドウが見つかりません。パス、ログイン画面、通知領域を確認してください。", "Kein stabiles Fenster gefunden. Pfad, Anmeldung oder Infobereich prüfen."]
+};
+let languageIndex = 0;
+
+function useLanguage(setting) {
+  const detected = setting && setting !== "auto" ? setting :
+    require("obsidian").getLanguage?.() || document.documentElement.lang || localStorage.getItem("language") || "en";
+  const lang = detected.toLowerCase().split(/[-_]/)[0];
+  languageIndex = ({ zh: 0, en: 1, ja: 2, de: 3 })[lang] ?? 1;
+}
+
+function tr(key, ...args) {
+  return TEXT[key][languageIndex].replace(/\{(\d+)\}/g, (_, n) => String(args[n] ?? ""));
+}
+
 const APP_PROFILES = [
   {
     key: "wechat",
-    label: "微信",
+    get label() { return tr("wechat"); },
     icon: "docker-wechat",
     priority: 100,
     preferOverlay: true,
     match(p, t) {
-      return p.includes("wechat") || p.includes("weixin") || t.includes("微信");
+      return p.includes("wechat") || p.includes("weixin") || t.includes("\u5fae\u4fe1");
     }
   },
   {
@@ -110,7 +229,7 @@ function getAppKey(processName = "", title = "", explicitKey = "") {
   return (processName || title || "unknown").toLowerCase();
 }
 
-const SEARCH_STATES = { docked: "已嵌入", running: "运行中", installed: "已安装" };
+const SEARCH_STATES = { get docked() { return tr("docked"); }, get running() { return tr("running"); }, get installed() { return tr("installed"); } };
 
 // Keep individual HWNDs selectable. Only suppress redundant launch entries.
 function launcherRows(leaves, windows, apps, pins, query) {
@@ -144,17 +263,27 @@ function launcherRows(leaves, windows, apps, pins, query) {
   if (!terms.length) return entries;
   return entries.filter((entry) => {
     const profile = APP_PROFILES.find((p) => p.key === entry.appKey);
-    const text = [entry.title, entry.processName, entry.appKey, profile?.label, names.get(entry.appKey),
+    const text = [entry.title, entry.processName, entry.appKey, profile?.label, profile?.key === "wechat" ? "微信 WeChat" : "", names.get(entry.appKey),
       aliases.get(entry.appKey), entry.path && path.basename(entry.path)].join(" ").toLowerCase();
     return terms.every((term) => text.includes(term));
   });
 }
 
 
+function groupWindows(entries) {
+  const groups = new Map();
+  for (const entry of entries) {
+    const key = entry.state + ":" + (entry.hwnd ? entry.appKey : entry.path);
+    if (!groups.has(key)) groups.set(key, { key, entries: [] });
+    groups.get(key).entries.push(entry);
+  }
+  return [...groups.values()];
+}
+
 function getFriendlyAppLabel(processName = "", title = "") {
   const prof = matchAppProfile(processName, title);
   if (prof) return prof.label;
-  return title || processName || "外部窗口";
+  return title || processName || tr("external");
 }
 
 function getWindowPriority(processName = "", title = "") {
@@ -236,6 +365,8 @@ const DEFAULT_SETTINGS = {
   defaultBorderless: false,
   defaultOpacity: 100,
   enableDragToDock: true,
+  enableDragOut: true,
+  language: "auto",
   autoReconnectByProcess: true,
   showMainRibbonIcon: true,
   pinnedApps: []
@@ -253,8 +384,8 @@ class Win32Bridge {
   }
 
   async start() {
-    const exePath = path.join(this.pluginDir, "Win32Helper-1.2.0.exe");
-    const csPath = path.join(this.pluginDir, "Win32Helper-1.2.0.cs");
+    const exePath = path.join(this.pluginDir, "Win32Helper-1.3.0.exe");
+    const csPath = path.join(this.pluginDir, "Win32Helper-1.3.0.cs");
 
     if (!fs.existsSync(csPath) && typeof EMBEDDED_WIN32_HELPER_CS === "string" && EMBEDDED_WIN32_HELPER_CS.length > 0) {
       try {
@@ -300,11 +431,11 @@ class Win32Bridge {
         } catch (err) {
           if (!fs.existsSync(exePath)) {
             console.error("[WindowDocker] Failed to compile Win32Helper.cs:", err);
-            throw new Error("无法编译 Win32Helper.exe，请检查系统 .NET Framework。");
+            throw new Error(tr("compile"));
           }
         }
       } else if (!fs.existsSync(exePath)) {
-        throw new Error("找不到 Win32Helper.exe 文件，请确认插件目录完整。");
+        throw new Error(tr("missing"));
       }
     }
 
@@ -371,7 +502,7 @@ class Win32Bridge {
 
   send(cmd, params = {}) {
     if (!this.proc || this.proc.killed) {
-      return Promise.reject(new Error("Win32Helper 未运行"));
+      return Promise.reject(new Error(tr("offline")));
     }
     const id = String(++this.reqId);
     const payload = JSON.stringify({ id, cmd, ...params }) + "\n";
@@ -379,7 +510,7 @@ class Win32Bridge {
       const timer = setTimeout(() => {
         if (this.pending.has(id)) {
           this.pending.delete(id);
-          reject(new Error(`Win32Helper 命令超时: ${cmd}`));
+          reject(new Error(tr("timeout", cmd)));
         }
       }, cmd === "pick_window" ? 120000 : cmd === "installed_apps" ? 30000 : 8000);
 
@@ -458,7 +589,7 @@ class WindowDockerView extends ItemView {
     if (this.dockedProcess) {
       return this.dockedProcess;
     }
-    return "外部窗口";
+    return tr("external");
   }
 
   getIcon() {
@@ -474,9 +605,9 @@ class WindowDockerView extends ItemView {
     contentEl.empty();
     contentEl.addClass("window-docker-view");
 
-    this.pinActionEl = this.addAction("pin", "添加到左侧功能区", async () => {
+    this.pinActionEl = this.addAction("pin", tr("pin"), async () => {
       if (!this.dockedProcess && !this.dockedTitle) {
-        new Notice("请先在此标签页固定一个外部窗口");
+        new Notice(tr("dockFirst"));
         return;
       }
       await this.plugin.togglePinAppToRibbon({
@@ -489,13 +620,13 @@ class WindowDockerView extends ItemView {
       this.updateHeaderActionsState();
     });
 
-    this.optionsActionEl = this.addAction("sliders-horizontal", "窗口挂载选项", (evt) => {
+    this.optionsActionEl = this.addAction("sliders-horizontal", tr("options"), (evt) => {
       const menu = new Menu();
       this.populateWindowOptionsMenu(menu);
       menu.showAtMouseEvent(evt);
     });
 
-    this.undockActionEl = this.addAction("log-out", "释放还原窗口至桌面", () => {
+    this.undockActionEl = this.addAction("log-out", tr("undock"), () => {
       if (this.dockedHwnd) {
         this.undockCurrentWindow(true);
       }
@@ -537,7 +668,7 @@ class WindowDockerView extends ItemView {
       this.pinActionEl.toggleClass("is-active", !!isPinned);
       this.pinActionEl.setAttr(
         "aria-label",
-        isPinned ? "已固定在左侧功能区（点击取消）" : "将该应用添加到左侧功能区"
+        isPinned ? tr("pinned") : tr("pinApp")
       );
     }
     if (this.undockActionEl) {
@@ -558,8 +689,8 @@ class WindowDockerView extends ItemView {
         item
           .setTitle(
             isPinned
-              ? `从左侧功能区移除「${friendlyName}」图标`
-              : `将「${friendlyName}」添加到左侧功能区`
+              ? tr("removeIcon", friendlyName)
+              : tr("pinName", friendlyName)
           )
           .setIcon("pin")
           .onClick(async () => {
@@ -578,7 +709,7 @@ class WindowDockerView extends ItemView {
 
       menu.addItem((item) => {
         item
-          .setTitle("贴合模式 (推荐：兼容微信/自绘窗口)")
+          .setTitle(tr("overlayMode"))
           .setChecked(this.mode === "overlay")
           .onClick(async () => {
             this.mode = "overlay";
@@ -588,7 +719,7 @@ class WindowDockerView extends ItemView {
 
       menu.addItem((item) => {
         item
-          .setTitle("父子内嵌模式 (SetParent 传统窗口)")
+          .setTitle(tr("childMode"))
           .setChecked(this.mode === "child")
           .onClick(async () => {
             this.mode = "child";
@@ -598,7 +729,7 @@ class WindowDockerView extends ItemView {
 
       menu.addItem((item) => {
         item
-          .setTitle("隐藏外部窗口自带边框")
+          .setTitle(tr("borderless"))
           .setChecked(this.borderless)
           .onClick(async () => {
             this.borderless = !this.borderless;
@@ -611,7 +742,7 @@ class WindowDockerView extends ItemView {
       for (const lvl of [100, 90, 80, 65]) {
         menu.addItem((item) => {
           item
-            .setTitle(`窗口透明度: ${lvl}%`)
+            .setTitle(tr("opacity", lvl))
             .setChecked(this.opacity === lvl)
             .onClick(async () => {
               this.opacity = lvl;
@@ -624,7 +755,7 @@ class WindowDockerView extends ItemView {
 
       menu.addItem((item) => {
         item
-          .setTitle("重新对齐窗口尺寸")
+          .setTitle(tr("realign"))
           .setIcon("refresh-cw")
           .onClick(() => {
             this.lastRectKey = "";
@@ -635,7 +766,7 @@ class WindowDockerView extends ItemView {
       if (!this.isInSidebar()) {
         menu.addItem((item) => {
           item
-            .setTitle("移至右侧边栏")
+            .setTitle(tr("moveRight"))
             .setIcon("panel-right")
             .onClick(() => {
               this.plugin.moveViewToRightSidebar(this);
@@ -645,7 +776,7 @@ class WindowDockerView extends ItemView {
 
       menu.addItem((item) => {
         item
-          .setTitle("释放还原窗口至桌面")
+          .setTitle(tr("undock"))
           .setIcon("log-out")
           .onClick(() => {
             this.undockCurrentWindow(true);
@@ -654,7 +785,7 @@ class WindowDockerView extends ItemView {
     } else {
       menu.addItem((item) => {
         item
-          .setTitle("准星点击捕获外部窗口")
+          .setTitle(tr("pickWindow"))
           .setIcon("crosshair")
           .onClick(() => {
             this.startCrosshairPick();
@@ -745,8 +876,21 @@ class WindowDockerView extends ItemView {
   }
 
   handleBridgeEvent(evt) {
-    if (evt.event === "window_closed" && String(evt.hwnd) === String(this.dockedHwnd)) {
+    if (this.closed || this.plugin.unloading) return;
+    if (evt.event === "drag_out_ready" && String(evt.hwnd) === String(this.dockedHwnd)) {
+      if (this.gripEl) {
+        this.gripEl.toggleClass("is-ready", evt.ready);
+        this.gripEl.setText(evt.ready ? tr("releaseHint") : tr("grip"));
+      }
+      return;
+    }
+    if ((evt.event === "window_closed" || evt.event === "drag_released") && String(evt.hwnd) === String(this.dockedHwnd)) {
       this.dockedHwnd = null;
+      if (evt.event === "drag_released") {
+        this.dockedTitle = "";
+        this.dockedProcess = "";
+        this.app.workspace.requestSaveLayout();
+      }
       this.isMinimizedByUser = false;
       this.lastRectKey = "";
       this.updateHeaderActionsState();
@@ -761,23 +905,24 @@ class WindowDockerView extends ItemView {
     } else if (evt.event === "pick_hover" && this.isPicking) {
       if (this.subDescEl) {
         this.subDescEl.setText(
-          `当前指向: ${evt.title || "未命名窗口"} (${evt.processName}) — 单击左键固定，按 ESC 取消`
+          tr("picking", evt.title || tr("untitled"), evt.processName)
         );
       }
     } else if (evt.event === "drag_hover" && !this.dockedHwnd) {
       const isMine = evt.viewId === this.viewId && evt.inside;
       if (this.containerCardEl) {
         this.containerCardEl.toggleClass("is-catching", !!isMine);
+        this.viewportEl.toggleClass("is-drop-target", !!isMine);
       }
       if (this.subDescEl) {
         this.subDescEl.setText(
           isMine
-            ? `松开鼠标即可固定「${evt.title || "当前窗口"}」`
-            : "可直接将桌面窗口拖入此区域松开，或从下方列表选择"
+            ? tr("dropHint", evt.title || tr("untitled"))
+            : tr("dropHelp")
         );
       }
     } else if (evt.event === "drag_dropped" && evt.viewId === this.viewId && !this.dockedHwnd) {
-      if (this.isViewportVisible()) {
+      if (this.plugin.settings.enableDragToDock && !this.isPicking && this.isViewportVisible()) {
         this.dockWindow(evt.hwnd, evt.title, evt.processName);
       }
     }
@@ -786,7 +931,9 @@ class WindowDockerView extends ItemView {
   async renderViewportContent() {
     if (!this.viewportEl) return;
     this.refreshLauncher = null;
+    this.viewportEl.removeClass("is-drop-target");
     this.viewportEl.empty();
+    this.gripEl = null;
 
     if (this.dockedHwnd) {
       if (this.isMinimizedByUser) {
@@ -796,15 +943,15 @@ class WindowDockerView extends ItemView {
         setIcon(iconWrap, getAppIconName(this.dockedProcess, this.dockedTitle));
         minCard.createDiv({
           cls: "window-docker-minimized-title",
-          text: `${this.dockedTitle || this.dockedProcess} 已最小化收起`
+          text: tr("minimized", this.dockedTitle || this.dockedProcess)
         });
         minCard.createDiv({
           cls: "window-docker-minimized-desc",
-          text: "点击此处或左侧功能区图标即可恢复显示"
+          text: tr("restoreHelp")
         });
         const restoreBtn = minCard.createEl("button", {
           cls: "window-docker-btn is-primary",
-          text: "恢复窗口显示"
+          text: tr("restore")
         });
         minCard.addEventListener("click", () => {
           this.restoreFromMinimized();
@@ -815,6 +962,23 @@ class WindowDockerView extends ItemView {
         });
       } else {
         this.viewportEl.addClass("is-docked");
+        if (this.plugin.settings.enableDragOut) {
+          const grip = this.gripEl = this.viewportEl.createDiv({
+            cls: "window-docker-grip", text: tr("grip"),
+            attr: { title: tr("gripHint") }
+          });
+          grip.addEventListener("pointerdown", (event) => {
+            if (event.button !== 0 || !this.dockedHwnd) return;
+            event.preventDefault();
+            event.stopPropagation();
+            grip.setPointerCapture(event.pointerId);
+            this.plugin.bridge.send("begin_drag_out", {
+              hwnd: String(this.dockedHwnd),
+              gripHeight: Math.round(grip.getBoundingClientRect().height * (window.devicePixelRatio || 1))
+            })
+              .catch(() => new Notice(tr("dragError")));
+          });
+        }
       }
       return;
     }
@@ -828,11 +992,11 @@ class WindowDockerView extends ItemView {
     const headerText = header.createDiv();
     headerText.createEl("h4", {
       cls: "window-docker-header-title",
-      text: "应用与窗口"
+      text: tr("launcher")
     });
     this.subDescEl = headerText.createEl("p", {
       cls: "window-docker-header-desc",
-      text: "可直接将桌面窗口拖入此区域松开，或从下方列表选择"
+      text: tr("dropHelp")
     });
 
     const actionsBar = container.createDiv({ cls: "window-docker-actions-bar" });
@@ -842,7 +1006,7 @@ class WindowDockerView extends ItemView {
     });
     const pickIcon = pickBtn.createSpan({ cls: "window-docker-btn-icon" });
     setIcon(pickIcon, "crosshair");
-    pickBtn.createSpan({ text: this.isPicking ? "取消捕获 (ESC)" : "准星点击捕获" });
+    pickBtn.createSpan({ text: this.isPicking ? tr("cancel") : tr("pick") });
     pickBtn.addEventListener("click", () => {
       if (this.isPicking) {
         this.cancelCrosshairPick();
@@ -857,7 +1021,7 @@ class WindowDockerView extends ItemView {
       });
       const sideIcon = sideBtn.createSpan({ cls: "window-docker-btn-icon" });
       setIcon(sideIcon, "panel-right");
-      sideBtn.createSpan({ text: "移至右侧边栏" });
+      sideBtn.createSpan({ text: tr("moveRight") });
       sideBtn.addEventListener("click", () => {
         this.plugin.moveViewToRightSidebar(this);
       });
@@ -866,7 +1030,7 @@ class WindowDockerView extends ItemView {
     const presetsSection = container.createDiv({ cls: "window-docker-presets-section" });
     presetsSection.createDiv({
       cls: "window-docker-presets-label",
-      text: "常用应用 · 点击图钉添加到左侧功能区"
+      text: tr("favorites")
     });
     const presetsBar = presetsSection.createDiv({ cls: "window-docker-presets-bar" });
 
@@ -876,15 +1040,16 @@ class WindowDockerView extends ItemView {
     const searchInput = listToolbar.createEl("input", {
       cls: "window-docker-search-input",
       type: "text",
-      placeholder: "搜索应用、进程或窗口标题…"
+      placeholder: tr("search")
     });
 
     const refreshBtn = listToolbar.createEl("button", {
       cls: "window-docker-icon-btn",
-      attr: { "aria-label": "刷新窗口和已安装应用" }
+      attr: { "aria-label": tr("refresh") }
     });
     setIcon(refreshBtn, "refresh-cw");
 
+    const expanded = new Map();
     const filters = listSection.createDiv({ cls: "window-docker-filters" });
     const status = listSection.createDiv({ cls: "window-docker-scan-status", attr: { role: "status" } });
     const listContainer = listSection.createDiv({ cls: "window-docker-window-items" });
@@ -898,7 +1063,7 @@ class WindowDockerView extends ItemView {
     let windowError = false;
     const current = () => !this.closed && !this.plugin.unloading && !this.dockedHwnd && this.containerCardEl === container;
     const filterButtons = new Map();
-    for (const [key, label] of Object.entries({ all: "全部", ...SEARCH_STATES })) {
+    for (const [key, label] of Object.entries({ all: tr("all"), ...SEARCH_STATES })) {
       const button = filters.createEl("button", { cls: "window-docker-filter", text: label });
       filterButtons.set(key, button);
       button.addEventListener("click", () => {
@@ -951,8 +1116,8 @@ class WindowDockerView extends ItemView {
         });
         chip.setAttr(
           "aria-label",
-          docked ? `切换到「${prof.label}」` : runningWin ? `嵌入「${runningWin.title}」`
-            : installed ? `启动「${prof.label}」` : `未找到「${prof.label}」，可先固定后选择 EXE`
+          docked ? tr("switchName", prof.label) : runningWin ? tr("dockName", runningWin.title)
+            : installed ? tr("launchName", prof.label) : tr("notFound", prof.label)
         );
 
         const chipIcon = chip.createSpan({ cls: "window-docker-preset-chip-icon" });
@@ -963,8 +1128,8 @@ class WindowDockerView extends ItemView {
           cls: "window-docker-preset-pin" + (isPinned ? " is-pinned" : ""),
           attr: {
             "aria-label": isPinned
-              ? `从左侧功能区移除「${prof.label}」`
-              : `将「${prof.label}」添加到左侧功能区`
+              ? tr("unpinName", prof.label)
+              : tr("pinName", prof.label)
           }
         });
         setIcon(pinSpan, "pin");
@@ -988,7 +1153,7 @@ class WindowDockerView extends ItemView {
           if (entry) {
             openEntry({ ...entry, appKey: key, label: prof.label });
           } else {
-            new Notice(`未检测到正在运行的「${prof.label}」窗口，请先打开该软件后重试`);
+            new Notice(tr("openFirst", prof.label));
           }
         });
       }
@@ -1001,18 +1166,18 @@ class WindowDockerView extends ItemView {
       const visible = filter === "all" ? rows : rows.filter((row) => row.state === filter);
       for (const [key, button] of filterButtons) {
         const count = key === "all" ? rows.length : rows.filter((row) => row.state === key).length;
-        button.setText((SEARCH_STATES[key] || "全部") + " " + count);
+        button.setText((SEARCH_STATES[key] || tr("all")) + " " + count);
         button.setAttr("aria-pressed", String(key === filter));
       }
-      status.setText([windowError && "窗口列表获取失败，请刷新", scanning && "正在查找本机应用…",
-        scanError && "应用列表更新失败，请刷新重试"].filter(Boolean).join(" · "));
+      status.setText([windowError && tr("listError"), scanning && tr("scanning"),
+        scanError && tr("scanError")].filter(Boolean).join(" · "));
       const scroll = listContainer.scrollTop;
       listContainer.empty();
       if (!visible.length && !scanning) {
-        listContainer.createDiv({ cls: "window-docker-empty-hint", text: "没有匹配项，试试其他关键词或筛选条件" });
+        listContainer.createDiv({ cls: "window-docker-empty-hint", text: tr("empty") });
       }
-      for (const entry of visible.slice(0, limit)) {
-        const row = listContainer.createDiv({ cls: "window-docker-window-item" });
+      const renderEntry = (entry, grouped) => {
+        const row = listContainer.createDiv({ cls: "window-docker-window-item" + (grouped ? " is-grouped" : "") });
         const main = row.createDiv({ cls: "window-docker-window-item-main" });
         main.setAttr("title", entry.path || entry.title || entry.processName);
         setIcon(main.createDiv({ cls: "window-docker-window-item-icon" }),
@@ -1027,17 +1192,37 @@ class WindowDockerView extends ItemView {
         const pinned = this.plugin.isAppKeyPinned(entry.appKey);
         const pin = actions.createEl("button", {
           cls: "window-docker-mini-btn" + (pinned ? " is-pinned" : ""),
-          attr: { "aria-label": (pinned ? "从功能区移除 " : "固定到功能区 ") + entry.title,
+          attr: { "aria-label": (pinned ? tr("unpinPrefix") : tr("pinPrefix")) + entry.title,
             "aria-pressed": String(pinned) }
         });
         setIcon(pin, "pin");
         pin.addEventListener("click", () => pinEntry(entry));
         const action = actions.createEl("button", { cls: "window-docker-mini-btn",
-          text: { docked: "切换", running: "嵌入", installed: "启动" }[entry.state] });
+          text: { docked: tr("switch"), running: tr("dock"), installed: tr("launch") }[entry.state] });
         action.addEventListener("click", () => openEntry(entry));
+      };
+      const groups = groupWindows(visible);
+      for (const group of groups.slice(0, limit)) {
+        if (group.entries.length > 1) {
+          const first = group.entries[0];
+          const open = expanded.get(group.key) ?? !!searchInput.value.trim();
+          const button = listContainer.createEl("button", {
+            cls: "window-docker-group",
+            attr: { "aria-expanded": String(open) }
+          });
+          setIcon(button.createSpan(), open ? "chevron-down" : "chevron-right");
+          button.createSpan({ text: (matchAppProfile(first.processName, first.title)?.label ||
+            first.processName || first.title) + " · " + SEARCH_STATES[first.state] + " (" + group.entries.length + ")" });
+          button.addEventListener("click", () => {
+            expanded.set(group.key, !open);
+            renderFilteredWindows();
+          });
+          if (!open) continue;
+        }
+        for (const entry of group.entries) renderEntry(entry, group.entries.length > 1);
       }
-      if (visible.length > limit) {
-        const more = listContainer.createEl("button", { cls: "window-docker-mini-btn", text: "显示更多" });
+      if (groups.length > limit) {
+        const more = listContainer.createEl("button", { cls: "window-docker-mini-btn", text: tr("more") });
         more.addEventListener("click", () => { limit += 40; renderFilteredWindows(); });
       }
       listContainer.scrollTop = scroll;
@@ -1067,7 +1252,7 @@ class WindowDockerView extends ItemView {
           obsidianHwnd: String(this.plugin.bridge.obsidianHwnd)
         });
         if (!valid()) return;
-        if (!res?.ok || !Array.isArray(res.windows)) throw new Error("无法读取窗口列表");
+        if (!res?.ok || !Array.isArray(res.windows)) throw new Error(tr("readError"));
         cachedWindows = res.windows.sort((a, b) =>
           getWindowPriority(b.processName, b.title) - getWindowPriority(a.processName, a.title));
         windowError = false;
@@ -1081,6 +1266,7 @@ class WindowDockerView extends ItemView {
     };
 
     searchInput.addEventListener("input", () => {
+      expanded.clear();
       limit = 40;
       listContainer.scrollTop = 0;
       renderFilteredWindows();
@@ -1092,7 +1278,7 @@ class WindowDockerView extends ItemView {
     searchInput.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.isComposing || !searchInput.value.trim()) return;
       const actions = listContainer.querySelectorAll(".window-docker-window-item-actions");
-      if (actions.length === 1) {
+      if (actions.length === 1 && !listContainer.querySelector('.window-docker-group[aria-expanded="false"]')) {
         event.preventDefault();
         actions[0].lastElementChild.click();
       }
@@ -1167,7 +1353,7 @@ class WindowDockerView extends ItemView {
 
     if (this.closed || this.plugin.unloading) return;
     this.dockedHwnd = String(hwnd);
-    this.dockedTitle = title || "外部窗口";
+    this.dockedTitle = title || tr("external");
     this.dockedProcess = processName || "";
     this.isMinimizedByUser = false;
 
@@ -1249,7 +1435,7 @@ class WindowDockerView extends ItemView {
       if (!result.ok) throw new Error("undock failed");
     } catch (err) {
       if (!this.plugin.unloading) {
-        new Notice("无法确认窗口已释放，请尝试执行“释放并还原所有已固定的外部窗口”");
+        new Notice(tr("releaseError"));
         console.warn("[WindowDocker] Undock failed", err);
       }
       showNotice = false;
@@ -1263,7 +1449,7 @@ class WindowDockerView extends ItemView {
     this.plugin.scheduleOverlaySync();
 
     if (showNotice) {
-      new Notice(`已释放窗口: ${oldTitle}`);
+      new Notice(tr("released", oldTitle));
     }
   }
 
@@ -1280,14 +1466,15 @@ class WindowDockerView extends ItemView {
       return { x: 0, y: 0, width: 0, height: 0, visible: false };
     }
     const rect = this.viewportEl.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = this.viewportEl.ownerDocument?.defaultView?.devicePixelRatio || window.devicePixelRatio || 1;
     const visible = this.isViewportVisible() && !this.isMinimizedByUser;
+    const inset = this.dockedHwnd && this.gripEl ? this.gripEl.getBoundingClientRect().height : 0;
 
     return {
       x: Math.round(rect.left * dpr),
-      y: Math.round(rect.top * dpr),
+      y: Math.round((rect.top + inset) * dpr),
       width: Math.max(0, Math.round(rect.width * dpr)),
-      height: Math.max(0, Math.round(rect.height * dpr)),
+      height: Math.max(0, Math.round((rect.height - inset) * dpr)),
       visible
     };
   }
@@ -1313,11 +1500,22 @@ class WindowDockerView extends ItemView {
   }
 
   async syncDragZoneRect() {
-    if (this.closed || this.dockedHwnd || !this.plugin.settings.enableDragToDock || !this.plugin.bridge) return;
+    if (this.closed || !this.plugin.bridge) return;
+    if (this.dockedHwnd || this.isPicking || !this.plugin.settings.enableDragToDock) {
+      await this.disableDragZone();
+      return;
+    }
     const geom = this.computePhysicalViewportRect();
     if (!geom.visible) {
       await this.disableDragZone();
       return;
+    }
+    // Include the pane header without expanding sideways into adjacent splits.
+    const header = this.containerEl?.querySelector?.(".view-header");
+    if (header && header.getBoundingClientRect().height > 0) {
+      const extra = Math.min(geom.y, Math.round(header.getBoundingClientRect().height * (window.devicePixelRatio || 1)));
+      geom.y -= extra;
+      geom.height += extra;
     }
     const key = `drag:${this.viewId}:${geom.x},${geom.y},${geom.width},${geom.height}`;
     if (this.lastDragKey === key) return;
@@ -1365,8 +1563,18 @@ class WindowDockerSettingTab extends require("obsidian").PluginSettingTab {
     containerEl.empty();
 
     new Setting(containerEl)
-      .setName("在左侧功能区显示通用「新建窗口容器」图标")
-      .setDesc("若你已将常用应用（如微信等）单独固定到了左侧功能区，可关闭此通用入口图标以保持功能区整洁。")
+      .setName(tr("language"))
+      .setDesc(tr("reload"))
+      .addDropdown((dd) => dd.addOption("auto", tr("auto")).addOption("zh", "简体中文")
+        .addOption("en", "English").addOption("ja", "日本語").addOption("de", "Deutsch")
+        .setValue(this.plugin.settings.language).onChange(async (language) => {
+          this.plugin.settings.language = language;
+          await this.plugin.saveSettings();
+        }));
+
+    new Setting(containerEl)
+      .setName(tr("showRibbon"))
+      .setDesc(tr("showHint"))
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.showMainRibbonIcon).onChange(async (val) => {
           this.plugin.settings.showMainRibbonIcon = val;
@@ -1376,12 +1584,12 @@ class WindowDockerSettingTab extends require("obsidian").PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("默认挂载模式")
-      .setDesc("贴合模式兼容微信、浏览器等自绘无边框窗口；父子内嵌模式使用 Win32 SetParent。")
+      .setName(tr("defaultMode"))
+      .setDesc(tr("modeHint"))
       .addDropdown((dd) =>
         dd
-          .addOption("overlay", "贴合模式 (推荐，兼容微信)")
-          .addOption("child", "父子内嵌模式 (SetParent)")
+          .addOption("overlay", tr("overlay"))
+          .addOption("child", tr("child"))
           .setValue(this.plugin.settings.defaultMode)
           .onChange(async (val) => {
             this.plugin.settings.defaultMode = val;
@@ -1390,8 +1598,8 @@ class WindowDockerSettingTab extends require("obsidian").PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("支持直接拖拽外部窗口进入空白标签页吸附")
-      .setDesc("打开空白容器标签页时，用鼠标拖动外部窗口进入该区域松开即可自动固定。")
+      .setName(tr("dragIn"))
+      .setDesc(tr("dragInHelp"))
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.enableDragToDock).onChange(async (val) => {
           this.plugin.settings.enableDragToDock = val;
@@ -1399,7 +1607,21 @@ class WindowDockerSettingTab extends require("obsidian").PluginSettingTab {
         })
       );
 
-    new Setting(containerEl).setName("常用软件快捷入口 (左侧功能区)").setHeading();
+    new Setting(containerEl)
+      .setName(tr("dragOut"))
+      .setDesc(tr("dragOutHelp"))
+      .addToggle((toggle) => toggle.setValue(this.plugin.settings.enableDragOut).onChange(async (enabled) => {
+        this.plugin.settings.enableDragOut = enabled;
+        await this.plugin.saveSettings();
+        await this.plugin.bridge.send("drag_options", { enabled });
+        for (const { view } of this.app.workspace.getLeavesOfType(VIEW_TYPE_WINDOW_DOCKER)) {
+          if (!view?.dockedHwnd) continue;
+          await view.renderViewportContent();
+          await view.syncWindowRect(true);
+        }
+      }));
+
+    new Setting(containerEl).setName(tr("quick")).setHeading();
 
     const featuredKeys = ["wechat", "flclash", "edge", "chatgpt", "antigravity"];
     for (const key of featuredKeys) {
@@ -1408,7 +1630,7 @@ class WindowDockerSettingTab extends require("obsidian").PluginSettingTab {
       const isPinned = this.plugin.isAppKeyPinned(prof.key);
       new Setting(containerEl)
         .setName(prof.label)
-        .setDesc(`在左侧功能区 (Ribbon) 显示独立的「${prof.label}」专属图标`)
+        .setDesc(tr("showName", prof.label))
         .addToggle((toggle) =>
           toggle.setValue(isPinned).onChange(async (val) => {
             if (val && !this.plugin.isAppKeyPinned(prof.key)) {
@@ -1427,23 +1649,23 @@ class WindowDockerSettingTab extends require("obsidian").PluginSettingTab {
         );
     }
 
-    new Setting(containerEl).setName("已添加到左侧功能区 (Ribbon) 的独立应用").setHeading();
+    new Setting(containerEl).setName(tr("pins")).setHeading();
 
     if (!this.plugin.settings.pinnedApps || this.plugin.settings.pinnedApps.length === 0) {
       containerEl.createEl("p", {
         cls: "setting-item-description",
-        text: "暂未添加独立应用。你可以在上方直接开启常用软件，或在窗口列表中点击「+ 功能区」将任意应用单独放到左侧功能区。"
+        text: tr("noPins")
       });
     } else {
       for (const appItem of this.plugin.settings.pinnedApps) {
         const itemKey = getAppKey(appItem.processName, appItem.label, appItem.appKey);
         const exe = this.plugin.launchPath(itemKey);
-        new Setting(containerEl)
+        const row = new Setting(containerEl)
           .setClass("window-docker-pin-setting")
           .setName(appItem.processName || itemKey)
-          .setDesc(exe || "未设置启动路径。可选择本机程序，或在应用运行时点击功能区图标。")
+          .setDesc(exe || tr("noPath"))
           .addText((text) => {
-            text.setValue(appItem.label).setPlaceholder("快捷方式名称");
+            text.setValue(appItem.label).setPlaceholder(tr("shortcut"));
             text.inputEl.addEventListener("change", async () => {
               appItem.label = text.getValue().trim() || appItem.label;
               text.setValue(appItem.label);
@@ -1451,13 +1673,13 @@ class WindowDockerSettingTab extends require("obsidian").PluginSettingTab {
               this.plugin.refreshRibbonIcons();
             });
           })
-          .addButton((button) => button.setButtonText("选择 EXE").onClick(() => {
+          .addButton((button) => button.setButtonText(tr("choose")).onClick(() => {
             this.plugin.chooseExecutable(appItem, () => this.display());
           }))
           .addDropdown((dd) =>
             dd
-              .addOption("tab", "主工作区标签页")
-              .addOption("right", "右侧边栏")
+              .addOption("tab", tr("tab"))
+              .addOption("right", tr("sidebar"))
               .setValue(appItem.location || "tab")
               .onChange(async (val) => {
                 appItem.location = val;
@@ -1467,12 +1689,16 @@ class WindowDockerSettingTab extends require("obsidian").PluginSettingTab {
           .addExtraButton((btn) =>
             btn
               .setIcon("trash")
-              .setTooltip("从左侧功能区移除")
+              .setTooltip(tr("remove"))
               .onClick(async () => {
                 await this.plugin.removePinnedApp(itemKey);
                 this.display();
               })
           );
+        const grip = row.settingEl.createDiv({ cls: "window-docker-sort-grip", attr: { title: tr("sort") } });
+        setIcon(grip, "grip-vertical");
+        row.settingEl.prepend(grip);
+        this.plugin.bindPinSort(grip, row.settingEl, itemKey, () => this.display());
       }
     }
   }
@@ -1482,6 +1708,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
   async onload() {
     registerCustomIcons();
     await this.loadSettings();
+    useLanguage(this.settings.language);
 
     this.mainRibbonEl = null;
     this.pinnedRibbonEls = new Map();
@@ -1500,9 +1727,10 @@ module.exports = class WindowDockerPlugin extends Plugin {
     this.bridge = new Win32Bridge(pluginDir);
     try {
       await this.bridge.start();
+      await this.bridge.send("drag_options", { enabled: this.settings.enableDragOut });
     } catch (err) {
       console.error("[WindowDocker] Bridge start failed:", err);
-      new Notice(`Window Docker 启动失败: ${err.message}`);
+      new Notice(tr("startError", err.message));
     }
 
     this.registerView(VIEW_TYPE_WINDOW_DOCKER, (leaf) => new WindowDockerView(leaf, this));
@@ -1512,7 +1740,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
 
     this.addCommand({
       id: "open-window-docker-tab",
-      name: "新建外部窗口容器标签页",
+      name: tr("newTab"),
       callback: async () => {
         await this.openNewWindowDockerLeaf(false);
       }
@@ -1520,7 +1748,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
 
     this.addCommand({
       id: "open-window-docker-right-sidebar",
-      name: "在右侧边栏新建外部窗口容器",
+      name: tr("newRight"),
       callback: async () => {
         await this.openNewWindowDockerLeaf(true);
       }
@@ -1528,7 +1756,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
 
     this.addCommand({
       id: "undock-all-windows",
-      name: "释放并还原所有已固定的外部窗口",
+      name: tr("undockAll"),
       callback: async () => {
         const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_WINDOW_DOCKER);
         for (const leaf of leaves) {
@@ -1539,7 +1767,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
         if (this.bridge) {
           await this.bridge.send("undock_all");
         }
-        new Notice("已释放并还原所有固定的外部窗口");
+        new Notice(tr("allDone"));
       }
     });
 
@@ -1697,13 +1925,52 @@ module.exports = class WindowDockerPlugin extends Plugin {
     return anyCandidateAlive;
   }
 
+  async reorderPin(from, to) {
+    const pins = this.settings.pinnedApps;
+    const index = pins.findIndex((pin) => pin.appKey === from);
+    const target = pins.findIndex((pin) => pin.appKey === to);
+    if (index < 0 || target < 0 || index === target) return;
+    pins.splice(target, 0, pins.splice(index, 1)[0]);
+    await this.saveSettings();
+    this.refreshRibbonIcons();
+  }
+
+  bindPinSort(handle, target, key, redraw) {
+    handle.draggable = true;
+    handle.addEventListener("dragstart", (event) => {
+      event.stopPropagation();
+      this.sortingPin = key;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("application/x-window-docker-pin", key);
+    });
+    handle.addEventListener("dragend", () => { this.sortingPin = null; });
+    target.addEventListener("dragover", (event) => {
+      if (!this.sortingPin || this.sortingPin === key) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = "move";
+      target.addClass("window-docker-sort-target");
+    });
+    target.addEventListener("dragleave", () => target.removeClass("window-docker-sort-target"));
+    target.addEventListener("drop", async (event) => {
+      target.removeClass("window-docker-sort-target");
+      if (!this.sortingPin || event.dataTransfer.getData("application/x-window-docker-pin") !== this.sortingPin) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const from = this.sortingPin;
+      this.sortingPin = null;
+      await this.reorderPin(from, key);
+      redraw?.();
+    });
+  }
+
   refreshRibbonIcons() {
     if (this.mainRibbonEl) {
       this.mainRibbonEl.remove();
       this.mainRibbonEl = null;
     }
     if (this.settings.showMainRibbonIcon) {
-      this.mainRibbonEl = this.addRibbonIcon("app-window", "新建外部窗口容器", async () => {
+      this.mainRibbonEl = this.addRibbonIcon("app-window", tr("newContainer"), async () => {
         await this.openNewWindowDockerLeaf(false);
       });
     }
@@ -1720,7 +1987,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
       const iconName = getAppIconName(appCfg.processName, appCfg.label, appCfg.icon);
       const ribbonEl = this.addRibbonIcon(
         iconName,
-        `${appCfg.label} (左键打开/切换显示，右键选项)`,
+        tr("ribbonHint", appCfg.label),
         async () => {
           await this.activateOrTogglePinnedApp(appCfg);
         }
@@ -1731,7 +1998,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
         const menu = new Menu();
         menu.addItem((item) =>
           item
-            .setTitle(`在主标签页打开「${appCfg.label}」`)
+            .setTitle(tr("openTab", appCfg.label))
             .setIcon("layout")
             .onClick(async () => {
               appCfg.location = "tab";
@@ -1741,7 +2008,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
         );
         menu.addItem((item) =>
           item
-            .setTitle(`在右侧边栏打开「${appCfg.label}」`)
+            .setTitle(tr("openRight", appCfg.label))
             .setIcon("panel-right")
             .onClick(async () => {
               appCfg.location = "right";
@@ -1752,7 +2019,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
         menu.addSeparator();
         menu.addItem((item) =>
           item
-            .setTitle(`从左侧功能区移除「${appCfg.label}」`)
+            .setTitle(tr("unpinName", appCfg.label))
             .setIcon("trash")
             .onClick(async () => {
               await this.removePinnedApp(cfgKey);
@@ -1761,6 +2028,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
         menu.showAtMouseEvent(evt);
       });
 
+      this.bindPinSort(ribbonEl, ribbonEl, cfgKey);
       this.pinnedRibbonEls.set(cfgKey, ribbonEl);
       this.showNativeIcon(cfgKey, ribbonEl);
     }
@@ -1787,7 +2055,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
     if (this.appScan) return this.appScan;
     if (!refresh && this.appCatalog && Date.now() < this.catalogExpires) return this.appCatalog;
     this.appScan = this.bridge.send("installed_apps").then((result) => {
-      if (!result?.ok || !Array.isArray(result.apps)) throw new Error("无法读取已安装应用");
+      if (!result?.ok || !Array.isArray(result.apps)) throw new Error(tr("appsError"));
       const seen = new Set();
       this.appCatalog = result.apps.filter((app) => {
         if (!app?.processName || !app.label || !LOCAL_EXE.test(app.path)) return false;
@@ -1795,7 +2063,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
         if (seen.has(id)) return false;
         seen.add(id);
         return true;
-      }).sort((a, b) => a.label.localeCompare(b.label, "zh-CN"));
+      }).sort((a, b) => a.label.localeCompare(b.label, ["zh-CN", "en", "ja", "de"][languageIndex]));
       this.catalogExpires = Date.now() + 5 * 60 * 1000;
       return this.appCatalog;
     }).finally(() => { this.appScan = null; });
@@ -1824,7 +2092,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
       }
       await this.saveSettings();
       this.refreshRibbonIcons();
-      new Notice(`已将「${friendlyLabel}」添加到左侧功能区`);
+      new Notice(tr("added", friendlyLabel));
     }
   }
 
@@ -1837,7 +2105,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
     localStorage.removeItem(this.pathPrefix + key);
     await this.saveSettings();
     this.refreshRibbonIcons();
-    new Notice(`已从左侧功能区移除「${target.label}」`);
+    new Notice(tr("removed", target.label));
   }
 
   findViewByHwnd(hwnd) {
@@ -1880,7 +2148,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
     const res = await this.bridge.send("list_windows", {
       obsidianHwnd: String(this.bridge.obsidianHwnd)
     });
-    if (!res?.ok || !Array.isArray(res.windows)) throw new Error("无法读取窗口列表");
+    if (!res?.ok || !Array.isArray(res.windows)) throw new Error(tr("readError"));
     const windows = res.windows;
     const targetKey = getAppKey(processName, titleHint, explicitAppKey);
     const prof = APP_PROFILES.find((p) => p.key === targetKey);
@@ -1929,7 +2197,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
       if (!file || this.unloading || !this.settings.pinnedApps.includes(pin)) return;
       const exe = file.path || require("electron").webUtils?.getPathForFile(file);
       if (!exe || !LOCAL_EXE.test(exe)) {
-        new Notice("请选择本机磁盘上的 .exe 文件");
+        new Notice(tr("localOnly"));
         return;
       }
       localStorage.setItem(this.pathPrefix + pin.appKey, exe);
@@ -1962,7 +2230,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
     try {
       await this.openPinnedApp(appCfg, forceLocation, sourceView);
     } catch (err) {
-      if (!this.unloading) new Notice(`无法打开「${appCfg.label}」：${err.message}`);
+      if (!this.unloading) new Notice(tr("openError", appCfg.label, err.message));
     } finally {
       this.activating.delete(key);
       if (sourceView) sourceView.launchPending = false;
@@ -2000,10 +2268,10 @@ module.exports = class WindowDockerPlugin extends Plugin {
       const exe = sourceView ? appCfg.path : this.launchPath(key);
       if (!exe || !LOCAL_EXE.test(exe) || !fs.existsSync(exe)) {
         if (sourceView) {
-          new Notice("启动程序已失效，请刷新应用列表");
+          new Notice(tr("stale"));
           return;
         }
-        new Notice(`请为「${appCfg.label}」选择本机启动程序，或先打开应用再点击图标`);
+        new Notice(tr("pickExe", appCfg.label));
         this.chooseExecutable(appCfg, () => this.activateOrTogglePinnedApp(appCfg, forceLocation));
         return;
       }
@@ -2012,7 +2280,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
         child.once("error", reject);
         child.once("spawn", () => { child.unref(); resolve(); });
       });
-      new Notice(`正在等待「${appCfg.label}」的主窗口…`, 2500);
+      new Notice(tr("waiting", appCfg.label), 2500);
       const deadline = Date.now() + 20000;
       let previous = null;
       while (active() && Date.now() < deadline) {
@@ -2027,7 +2295,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
       }
       if (!active()) return;
       if (!targetWin) {
-        new Notice("未找到稳定的主窗口。请检查启动路径、登录提示或托盘，再点击图标。");
+        new Notice(tr("noWindow"));
         return;
       }
     }
@@ -2153,4 +2421,4 @@ module.exports = class WindowDockerPlugin extends Plugin {
 
 
 // Embedded C# source for auto-extracting Win32Helper.cs when installed via Obsidian Community Plugins
-const EMBEDDED_WIN32_HELPER_CS = "using System;\nusing System.Collections.Generic;\nusing System.Diagnostics;\nusing System.IO;\nusing System.Runtime.InteropServices;\nusing System.Text;\nusing System.Threading;\nusing Microsoft.Win32;\n\nnamespace ObsidianWindowDocker\n{\n    public class DockedWindowState\n    {\n        public IntPtr Hwnd;\n        public IntPtr ObsidianHwnd;\n        public uint ProcessId;\n        public IntPtr OriginalParent;\n        public IntPtr OriginalOwner;\n        public int OriginalStyle;\n        public int OriginalExStyle;\n        public RECT OriginalRect;\n        public bool WasMaximized;\n        public WINDOWPLACEMENT Placement;\n        public string Mode; // \"overlay\" or \"child\"\n        public bool Borderless;\n        public int Opacity; // 20 - 100\n        public int RelX;\n        public int RelY;\n        public int Width;\n        public int Height;\n        public bool Visible;\n        public bool MinimizedByUser;\n        public bool InputPassthrough;\n    }\n\n    public class DragZoneInfo\n    {\n        public string ViewId;\n        public IntPtr ObsidianHwnd;\n        public int RelX;\n        public int RelY;\n        public int Width;\n        public int Height;\n    }\n\n    public class OverlayRectInfo\n    {\n        public int X;\n        public int Y;\n        public int Width;\n        public int Height;\n        public int CornerPref; // 2 = DWMWCP_ROUND (8px), 3 = DWMWCP_ROUNDSMALL (4px)\n    }\n\n    public class OverlayPopupSlot\n    {\n        public IntPtr Hwnd;\n        public IntPtr ThumbId;\n        public IntPtr SourceHwnd;\n        public bool IsVisible;\n        public int LastCornerPref;\n        public int LastX;\n        public int LastY;\n        public int LastW;\n        public int LastH;\n    }\n\n    [StructLayout(LayoutKind.Sequential)]\n    public struct RECT\n    {\n        public int Left;\n        public int Top;\n        public int Right;\n        public int Bottom;\n    }\n\n    [StructLayout(LayoutKind.Sequential)]\n    public struct POINT\n    {\n        public int X;\n        public int Y;\n    }\n\n    [StructLayout(LayoutKind.Sequential)]\n    public struct DWM_THUMBNAIL_PROPERTIES\n    {\n        public uint dwFlags;\n        public RECT rcDestination;\n        public RECT rcSource;\n        public byte opacity;\n        [MarshalAs(UnmanagedType.Bool)]\n        public bool fVisible;\n        [MarshalAs(UnmanagedType.Bool)]\n        public bool fSourceClientAreaOnly;\n    }\n\n    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]\n    public struct WNDCLASSEXW\n    {\n        public uint cbSize;\n        public uint style;\n        public WndProcDelegate lpfnWndProc;\n        public int cbClsExtra;\n        public int cbWndExtra;\n        public IntPtr hInstance;\n        public IntPtr hIcon;\n        public IntPtr hCursor;\n        public IntPtr hbrBackground;\n        public string lpszMenuName;\n        public string lpszClassName;\n        public IntPtr hIconSm;\n    }\n\n    [StructLayout(LayoutKind.Sequential)]\n    public struct MSG\n    {\n        public IntPtr hwnd;\n        public uint message;\n        public IntPtr wParam;\n        public IntPtr lParam;\n        public uint time;\n        public POINT pt;\n    }\n\n    public delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);\n\n    [StructLayout(LayoutKind.Sequential)]\n    public struct WINDOWPLACEMENT\n    {\n        public int length, flags, showCmd;\n        public POINT minPosition, maxPosition;\n        public RECT normalPosition;\n    }\n\n    class Program\n    {\n        [DllImport(\"user32.dll\")]\n        static extern bool SetProcessDPIAware();\n\n        [DllImport(\"user32.dll\")]\n        static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);\n        delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool IsWindow(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool IsWindowVisible(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool IsIconic(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool SetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool IsZoomed(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern int GetWindowTextLength(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);\n\n        [DllImport(\"user32.dll\")]\n        static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr GetParent(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);\n\n        [DllImport(\"user32.dll\", EntryPoint = \"GetWindowLong\")]\n        static extern int GetWindowLong32(IntPtr hWnd, int nIndex);\n\n        [DllImport(\"user32.dll\", EntryPoint = \"SetWindowLong\")]\n        static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int dwNewLong);\n\n        [DllImport(\"user32.dll\", EntryPoint = \"GetWindowLongPtr\")]\n        static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);\n\n        [DllImport(\"user32.dll\", EntryPoint = \"SetWindowLongPtr\")]\n        static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);\n\n        static IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex)\n        {\n            if (IntPtr.Size == 8) return GetWindowLongPtr64(hWnd, nIndex);\n            return new IntPtr(GetWindowLong32(hWnd, nIndex));\n        }\n\n        static IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong)\n        {\n            if (IntPtr.Size == 8) return SetWindowLongPtr64(hWnd, nIndex, dwNewLong);\n            return new IntPtr(SetWindowLong32(hWnd, nIndex, dwNewLong.ToInt32()));\n        }\n\n        [DllImport(\"user32.dll\")]\n        static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool GetCursorPos(out POINT lpPoint);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr WindowFromPoint(POINT Point);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);\n\n        [DllImport(\"user32.dll\")]\n        static extern short GetAsyncKeyState(int vKey);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr GetForegroundWindow();\n\n        [DllImport(\"user32.dll\")]\n        static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);\n\n        [DllImport(\"user32.dll\")]\n        static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);\n\n        [DllImport(\"gdi32.dll\")]\n        static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int cx, int cy);\n\n        [DllImport(\"gdi32.dll\")]\n        static extern bool DeleteObject(IntPtr hObject);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern ushort RegisterClassExW(ref WNDCLASSEXW lpwcx);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern IntPtr CreateWindowExW(\n            uint dwExStyle,\n            string lpClassName,\n            string lpWindowName,\n            uint dwStyle,\n            int x,\n            int y,\n            int nWidth,\n            int nHeight,\n            IntPtr hWndParent,\n            IntPtr hMenu,\n            IntPtr hInstance,\n            IntPtr lpParam);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern int GetMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool TranslateMessage(ref MSG lpMsg);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern IntPtr DispatchMessageW(ref MSG lpMsg);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool PostMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);\n\n        [DllImport(\"kernel32.dll\", CharSet = CharSet.Unicode)]\n        static extern IntPtr GetModuleHandleW(string lpModuleName);\n\n        [DllImport(\"dwmapi.dll\")]\n        static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);\n\n        [DllImport(\"dwmapi.dll\")]\n        static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);\n\n        [DllImport(\"dwmapi.dll\")]\n        static extern int DwmRegisterThumbnail(IntPtr hwndDestination, IntPtr hwndSource, out IntPtr phThumbnailId);\n\n        [DllImport(\"dwmapi.dll\")]\n        static extern int DwmUnregisterThumbnail(IntPtr hThumbnailId);\n\n        [DllImport(\"dwmapi.dll\")]\n        static extern int DwmUpdateThumbnailProperties(IntPtr hThumbnailId, ref DWM_THUMBNAIL_PROPERTIES ptnProperties);\n\n        const int GWL_STYLE = -16;\n        const int GWL_EXSTYLE = -20;\n        const int GWLP_HWNDPARENT = -8;\n\n        const int WS_CHILD = 0x40000000;\n        const int WS_POPUP = unchecked((int)0x80000000);\n        const int WS_CAPTION = 0x00C00000;\n        const int WS_THICKFRAME = 0x00040000;\n        const int WS_MINIMIZEBOX = 0x00020000;\n        const int WS_MAXIMIZEBOX = 0x00010000;\n        const int WS_SYSMENU = 0x00080000;\n        const int WS_BORDER = 0x00800000;\n        const int WS_CLIPSIBLINGS = 0x04000000;\n        const int WS_CLIPCHILDREN = 0x02000000;\n\n        const int WS_EX_DLGMODALFRAME = 0x00000001;\n        const int WS_EX_TOPMOST = 0x00000008;\n        const int WS_EX_TRANSPARENT = 0x00000020;\n        const int WS_EX_TOOLWINDOW = 0x00000080;\n        const int WS_EX_WINDOWEDGE = 0x00000100;\n        const int WS_EX_CLIENTEDGE = 0x00000200;\n        const int WS_EX_STATICEDGE = 0x00020000;\n        const int WS_EX_APPWINDOW = 0x00040000;\n        const int WS_EX_LAYERED = 0x00080000;\n        const int WS_EX_NOACTIVATE = 0x08000000;\n\n        const uint LWA_ALPHA = 0x00000002;\n\n        const uint SWP_NOSIZE = 0x0001;\n        const uint SWP_NOMOVE = 0x0002;\n        const uint SWP_NOZORDER = 0x0004;\n        const uint SWP_NOACTIVATE = 0x0010;\n        const uint SWP_FRAMECHANGED = 0x0020;\n        const uint SWP_SHOWWINDOW = 0x0040;\n        const uint SWP_HIDEWINDOW = 0x0080;\n        const uint SWP_NOOWNERZORDER = 0x0200;\n        const uint SWP_NOSENDCHANGING = 0x0400;\n\n        static readonly IntPtr HWND_TOP = new IntPtr(0);\n        static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);\n\n        const int SW_HIDE = 0;\n        const int SW_SHOWNORMAL = 1;\n        const int SW_SHOWNOACTIVATE = 4;\n        const int SW_SHOW = 5;\n        const int SW_RESTORE = 9;\n\n        const uint GA_ROOT = 2;\n        const int VK_LBUTTON = 0x01;\n        const int VK_ESCAPE = 0x1B;\n        const int DWMWA_CLOAKED = 14;\n        const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;\n        const int DWMWA_BORDER_COLOR = 34;\n\n        const uint DWM_TNP_RECTDESTINATION = 0x00000001;\n        const uint DWM_TNP_RECTSOURCE = 0x00000002;\n        const uint DWM_TNP_OPACITY = 0x00000004;\n        const uint DWM_TNP_VISIBLE = 0x00000008;\n\n        const uint WM_NCHITTEST = 0x0084;\n        const uint WM_MOUSEACTIVATE = 0x0021;\n        const uint WM_ERASEBKGND = 0x0014;\n        const uint WM_APP_SYNC_OVERLAYS = 0x8001;\n\n        static readonly object SyncLock = new object();\n        static readonly Dictionary<long, DockedWindowState> DockedWindows = new Dictionary<long, DockedWindowState>();\n        static readonly Dictionary<string, DragZoneInfo> DragZones = new Dictionary<string, DragZoneInfo>();\n\n        static IntPtr OverlayObsidianHwnd = IntPtr.Zero;\n        static List<OverlayRectInfo> DesiredOverlayRects = new List<OverlayRectInfo>();\n        static readonly List<OverlayPopupSlot> PopupSlots = new List<OverlayPopupSlot>();\n        static WndProcDelegate KeepAliveWndProc;\n        static IntPtr OverlayMsgHwnd = IntPtr.Zero;\n\n        static volatile bool IsPicking = false;\n        static volatile bool IsRunning = true;\n\n        static void Main(string[] args)\n        {\n            try { SetProcessDPIAware(); } catch { }\n\n            Console.InputEncoding = Encoding.UTF8;\n            Console.OutputEncoding = Encoding.UTF8;\n\n            Thread overlayThread = new Thread(OverlayUiThreadLoop);\n            overlayThread.IsBackground = true;\n            overlayThread.SetApartmentState(ApartmentState.STA);\n            overlayThread.Start();\n\n            Thread syncThread = new Thread(SyncLoop);\n            syncThread.IsBackground = true;\n            syncThread.Start();\n\n            string line;\n            while ((line = Console.ReadLine()) != null)\n            {\n                line = line.Trim();\n                if (string.IsNullOrEmpty(line)) continue;\n                HandleCommand(line);\n            }\n\n            IsRunning = false;\n            ClearAllOverlayPopups();\n            UndockAll();\n        }\n\n        static void OverlayUiThreadLoop()\n        {\n            try\n            {\n                KeepAliveWndProc = OverlayWndProc;\n                IntPtr hInst = GetModuleHandleW(null);\n                string clsName = \"ObsidianDockerOverlayPopup\";\n\n                WNDCLASSEXW wcex = new WNDCLASSEXW();\n                wcex.cbSize = (uint)Marshal.SizeOf(typeof(WNDCLASSEXW));\n                wcex.style = 0;\n                wcex.lpfnWndProc = KeepAliveWndProc;\n                wcex.hInstance = hInst;\n                wcex.hbrBackground = IntPtr.Zero;\n                wcex.lpszClassName = clsName;\n\n                RegisterClassExW(ref wcex);\n\n                uint exStyle = (uint)(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT);\n                uint style = unchecked((uint)WS_POPUP);\n\n                lock (SyncLock)\n                {\n                    for (int i = 0; i < 4; i++)\n                    {\n                        IntPtr hwnd = CreateWindowExW(exStyle, clsName, \"\", style, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, hInst, IntPtr.Zero);\n                        if (hwnd != IntPtr.Zero)\n                        {\n                            SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);\n                            try\n                            {\n                                int colorNone = unchecked((int)0xFFFFFFFE);\n                                DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref colorNone, sizeof(int));\n                            }\n                            catch { }\n\n                            PopupSlots.Add(new OverlayPopupSlot\n                            {\n                                Hwnd = hwnd,\n                                ThumbId = IntPtr.Zero,\n                                SourceHwnd = IntPtr.Zero,\n                                IsVisible = false,\n                                LastCornerPref = 0\n                            });\n                            if (OverlayMsgHwnd == IntPtr.Zero)\n                            {\n                                OverlayMsgHwnd = hwnd;\n                            }\n                        }\n                    }\n                }\n\n                MSG msg;\n                while (IsRunning && GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0)\n                {\n                    TranslateMessage(ref msg);\n                    DispatchMessageW(ref msg);\n                }\n            }\n            catch { }\n        }\n\n        static IntPtr OverlayWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)\n        {\n            if (msg == WM_NCHITTEST)\n            {\n                return new IntPtr(-1); // HTTRANSPARENT\n            }\n            if (msg == WM_MOUSEACTIVATE)\n            {\n                return new IntPtr(3); // MA_NOACTIVATE\n            }\n            if (msg == WM_ERASEBKGND)\n            {\n                return new IntPtr(1);\n            }\n            if (msg == WM_APP_SYNC_OVERLAYS)\n            {\n                ApplyOverlaysOnUiThread();\n                return IntPtr.Zero;\n            }\n            return DefWindowProcW(hWnd, msg, wParam, lParam);\n        }\n\n        static void RequestOverlayUiSync()\n        {\n            IntPtr target = OverlayMsgHwnd;\n            if (target != IntPtr.Zero)\n            {\n                PostMessageW(target, WM_APP_SYNC_OVERLAYS, IntPtr.Zero, IntPtr.Zero);\n            }\n        }\n\n        static void ApplyOverlaysOnUiThread()\n        {\n            lock (SyncLock)\n            {\n                IntPtr obsHwnd = OverlayObsidianHwnd;\n                bool obsValid = obsHwnd != IntPtr.Zero && IsWindow(obsHwnd) && IsWindowVisible(obsHwnd) && !IsIconic(obsHwnd);\n\n                if (!obsValid || DesiredOverlayRects.Count == 0)\n                {\n                    for (int i = 0; i < PopupSlots.Count; i++)\n                    {\n                        var slot = PopupSlots[i];\n                        if (slot.IsVisible)\n                        {\n                            ShowWindow(slot.Hwnd, SW_HIDE);\n                            slot.IsVisible = false;\n                        }\n                    }\n                    return;\n                }\n\n                RECT winRect;\n                GetWindowRect(obsHwnd, out winRect);\n                POINT clientOrigin = new POINT { X = 0, Y = 0 };\n                ClientToScreen(obsHwnd, ref clientOrigin);\n\n                int srcOffsetX = clientOrigin.X - winRect.Left;\n                int srcOffsetY = clientOrigin.Y - winRect.Top;\n\n                for (int i = 0; i < PopupSlots.Count; i++)\n                {\n                    var slot = PopupSlots[i];\n                    if (i < DesiredOverlayRects.Count)\n                    {\n                        OverlayRectInfo r = DesiredOverlayRects[i];\n                        if (r.Width <= 4 || r.Height <= 4)\n                        {\n                            if (slot.IsVisible)\n                            {\n                                ShowWindow(slot.Hwnd, SW_HIDE);\n                                slot.IsVisible = false;\n                            }\n                            continue;\n                        }\n\n                        if (slot.ThumbId == IntPtr.Zero || slot.SourceHwnd != obsHwnd)\n                        {\n                            if (slot.ThumbId != IntPtr.Zero)\n                            {\n                                try { DwmUnregisterThumbnail(slot.ThumbId); } catch { }\n                                slot.ThumbId = IntPtr.Zero;\n                            }\n                            IntPtr newThumb;\n                            if (DwmRegisterThumbnail(slot.Hwnd, obsHwnd, out newThumb) == 0)\n                            {\n                                slot.ThumbId = newThumb;\n                                slot.SourceHwnd = obsHwnd;\n                            }\n                        }\n\n                        int screenX = clientOrigin.X + r.X;\n                        int screenY = clientOrigin.Y + r.Y;\n\n                        if (slot.LastX != screenX || slot.LastY != screenY || slot.LastW != r.Width || slot.LastH != r.Height)\n                        {\n                            SetWindowPos(slot.Hwnd, HWND_TOPMOST, screenX, screenY, r.Width, r.Height,\n                                SWP_NOACTIVATE | SWP_NOSENDCHANGING | (slot.IsVisible ? SWP_SHOWWINDOW : 0));\n                        }\n\n                        if (slot.LastCornerPref != r.CornerPref || slot.LastW != r.Width || slot.LastH != r.Height)\n                        {\n                            slot.LastCornerPref = r.CornerPref;\n                            int pref = r.CornerPref;\n                            int hr = -1;\n                            try\n                            {\n                                hr = DwmSetWindowAttribute(slot.Hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));\n                            }\n                            catch { }\n\n                            if (hr != 0)\n                            {\n                                int rad = r.CornerPref == 3 ? 8 : 16;\n                                IntPtr rgn = CreateRoundRectRgn(0, 0, r.Width + 1, r.Height + 1, rad, rad);\n                                if (rgn != IntPtr.Zero)\n                                {\n                                    if (SetWindowRgn(slot.Hwnd, rgn, false) == 0)\n                                    {\n                                        DeleteObject(rgn);\n                                    }\n                                }\n                            }\n                        }\n\n                        if (slot.ThumbId != IntPtr.Zero)\n                        {\n                            DWM_THUMBNAIL_PROPERTIES props = new DWM_THUMBNAIL_PROPERTIES();\n                            props.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_VISIBLE | DWM_TNP_OPACITY;\n                            props.fSourceClientAreaOnly = false;\n                            props.fVisible = true;\n                            props.opacity = 255;\n                            props.rcSource = new RECT\n                            {\n                                Left = srcOffsetX + r.X,\n                                Top = srcOffsetY + r.Y,\n                                Right = srcOffsetX + r.X + r.Width,\n                                Bottom = srcOffsetY + r.Y + r.Height\n                            };\n                            props.rcDestination = new RECT\n                            {\n                                Left = 0,\n                                Top = 0,\n                                Right = r.Width,\n                                Bottom = r.Height\n                            };\n                            DwmUpdateThumbnailProperties(slot.ThumbId, ref props);\n                        }\n\n                        slot.LastX = screenX;\n                        slot.LastY = screenY;\n                        slot.LastW = r.Width;\n                        slot.LastH = r.Height;\n\n                        if (!slot.IsVisible)\n                        {\n                            SetWindowPos(slot.Hwnd, HWND_TOPMOST, screenX, screenY, r.Width, r.Height,\n                                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOSENDCHANGING);\n                            slot.IsVisible = true;\n                        }\n                    }\n                    else\n                    {\n                        if (slot.IsVisible)\n                        {\n                            ShowWindow(slot.Hwnd, SW_HIDE);\n                            slot.IsVisible = false;\n                        }\n                    }\n                }\n            }\n        }\n\n        static void ClearAllOverlayPopups()\n        {\n            lock (SyncLock)\n            {\n                DesiredOverlayRects.Clear();\n                foreach (var slot in PopupSlots)\n                {\n                    if (slot.ThumbId != IntPtr.Zero)\n                    {\n                        try { DwmUnregisterThumbnail(slot.ThumbId); } catch { }\n                        slot.ThumbId = IntPtr.Zero;\n                    }\n                    if (slot.Hwnd != IntPtr.Zero && IsWindow(slot.Hwnd))\n                    {\n                        ShowWindow(slot.Hwnd, SW_HIDE);\n                    }\n                    slot.IsVisible = false;\n                }\n            }\n        }\n\n        static void SendJson(string json)\n        {\n            lock (Console.Out)\n            {\n                Console.Out.WriteLine(json);\n                Console.Out.Flush();\n            }\n        }\n\n        static string EscapeJson(string s)\n        {\n            if (s == null) return \"\";\n            StringBuilder sb = new StringBuilder(s.Length + 8);\n            foreach (char c in s)\n            {\n                switch (c)\n                {\n                    case '\\\\': sb.Append(\"\\\\\\\\\"); break;\n                    case '\"': sb.Append(\"\\\\\\\"\"); break;\n                    case '\\n': sb.Append(\"\\\\n\"); break;\n                    case '\\r': sb.Append(\"\\\\r\"); break;\n                    case '\\t': sb.Append(\"\\\\t\"); break;\n                    default:\n                        if (c < 32) sb.AppendFormat(\"\\\\u{0:x4}\", (int)c);\n                        else sb.Append(c);\n                        break;\n                }\n            }\n            return sb.ToString();\n        }\n\n        static string GetJsonString(string json, string key)\n        {\n            string pattern = \"\\\"\" + key + \"\\\"\";\n            int idx = json.IndexOf(pattern, StringComparison.Ordinal);\n            if (idx < 0) return \"\";\n            idx = json.IndexOf(':', idx + pattern.Length);\n            if (idx < 0) return \"\";\n            idx++;\n            while (idx < json.Length && char.IsWhiteSpace(json[idx])) idx++;\n            if (idx >= json.Length) return \"\";\n            if (json[idx] == '\"')\n            {\n                idx++;\n                StringBuilder sb = new StringBuilder();\n                while (idx < json.Length)\n                {\n                    char c = json[idx++];\n                    if (c == '\\\\' && idx < json.Length)\n                    {\n                        char next = json[idx++];\n                        if (next == 'n') sb.Append('\\n');\n                        else if (next == 'r') sb.Append('\\r');\n                        else if (next == 't') sb.Append('\\t');\n                        else sb.Append(next);\n                    }\n                    else if (c == '\"') break;\n                    else sb.Append(c);\n                }\n                return sb.ToString();\n            }\n            else\n            {\n                int start = idx;\n                while (idx < json.Length && json[idx] != ',' && json[idx] != '}' && !char.IsWhiteSpace(json[idx])) idx++;\n                return json.Substring(start, idx - start);\n            }\n        }\n\n        static long GetJsonLong(string json, string key, long defaultVal = 0)\n        {\n            string val = GetJsonString(json, key);\n            long res;\n            if (long.TryParse(val, out res)) return res;\n            return defaultVal;\n        }\n\n        static bool GetJsonBool(string json, string key, bool defaultVal = false)\n        {\n            string val = GetJsonString(json, key).ToLowerInvariant();\n            if (val == \"true\" || val == \"1\") return true;\n            if (val == \"false\" || val == \"0\") return false;\n            return defaultVal;\n        }\n\n        static string GetWindowTitle(IntPtr hWnd)\n        {\n            int len = GetWindowTextLength(hWnd);\n            if (len <= 0) return \"\";\n            StringBuilder sb = new StringBuilder(len + 2);\n            GetWindowText(hWnd, sb, sb.Capacity);\n            return sb.ToString();\n        }\n\n        static string GetWindowClass(IntPtr hWnd)\n        {\n            StringBuilder sb = new StringBuilder(256);\n            GetClassName(hWnd, sb, sb.Capacity);\n            return sb.ToString();\n        }\n\n        static string GetProcessNameSafe(uint pid)\n        {\n            try\n            {\n                using (Process p = Process.GetProcessById((int)pid))\n                {\n                    return p.ProcessName;\n                }\n            }\n            catch\n            {\n                return \"Unknown\";\n            }\n        }\n\n        static bool IsWindowCloaked(IntPtr hWnd)\n        {\n            try\n            {\n                int cloaked = 0;\n                int hr = DwmGetWindowAttribute(hWnd, DWMWA_CLOAKED, out cloaked, sizeof(int));\n                return hr == 0 && cloaked != 0;\n            }\n            catch\n            {\n                return false;\n            }\n        }\n\n        // Read shortcuts on a separate STA thread. Never execute a shortcut or its arguments.\n        static void AddDesktopApp(Dictionary<string, string> apps, string file, string label)\n        {\n            if (String.IsNullOrWhiteSpace(file)) return;\n            file = Environment.ExpandEnvironmentVariables(file.Trim().Trim('\"'));\n            if (file.Length < 7 || !Char.IsLetter(file[0]) || file[1] != ':' || file[2] != '\\\\' ||\n                !file.EndsWith(\".exe\", StringComparison.OrdinalIgnoreCase)) return;\n            file = Path.GetFullPath(file);\n            string name = Path.GetFileNameWithoutExtension(file);\n            string lower = name.ToLowerInvariant();\n            if (lower == \"obsidian\" || lower == \"update\" || lower == \"setup\" ||\n                lower.StartsWith(\"unins\") || lower == \"msiexec\" || lower == \"rundll32\" ||\n                lower == \"applicationframehost\" || lower == \"wscript\" || lower == \"cscript\" ||\n                lower == \"cmd\" || lower == \"powershell\" || lower == \"mshta\" ||\n                apps.ContainsKey(file) || !File.Exists(file)) return;\n            apps.Add(file, String.IsNullOrWhiteSpace(label) ? name : label);\n        }\n\n        static void ReadStartMenu(Dictionary<string, string> apps, object shell, string folder)\n        {\n            if (String.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;\n            try\n            {\n                foreach (string link in Directory.GetFiles(folder, \"*.lnk\"))\n                {\n                    object shortcut = null;\n                    try\n                    {\n                        shortcut = shell.GetType().InvokeMember(\"CreateShortcut\",\n                            System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { link });\n                        string target = (string)shortcut.GetType().InvokeMember(\"TargetPath\",\n                            System.Reflection.BindingFlags.GetProperty, null, shortcut, null);\n                        string args = (string)shortcut.GetType().InvokeMember(\"Arguments\",\n                            System.Reflection.BindingFlags.GetProperty, null, shortcut, null);\n                        if (!String.IsNullOrWhiteSpace(args)) continue;\n                        AddDesktopApp(apps, target, Path.GetFileNameWithoutExtension(link));\n                    }\n                    catch (Exception) { /* Ignore individual inaccessible or broken links. */ }\n                    finally { if (shortcut != null) Marshal.ReleaseComObject(shortcut); }\n                }\n                foreach (string sub in Directory.GetDirectories(folder))\n                {\n                    if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) == 0)\n                        ReadStartMenu(apps, shell, sub);\n                }\n            }\n            catch (UnauthorizedAccessException) { }\n            catch (IOException) { }\n        }\n\n        static string InstalledAppsJson()\n        {\n            var apps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);\n            object shell = null;\n            try\n            {\n                shell = Activator.CreateInstance(Type.GetTypeFromProgID(\"WScript.Shell\"));\n                ReadStartMenu(apps, shell, Environment.GetFolderPath(Environment.SpecialFolder.Programs));\n                ReadStartMenu(apps, shell, Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms));\n            }\n            catch (Exception) { /* WSH may be disabled by the administrator. */ }\n            finally { if (shell != null) Marshal.ReleaseComObject(shell); }\n\n            foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })\n            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })\n            {\n                try\n                {\n                    using (var root = RegistryKey.OpenBaseKey(hive, view))\n                    using (var paths = root.OpenSubKey(@\"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\"))\n                    {\n                        if (paths == null) continue;\n                        foreach (string entry in paths.GetSubKeyNames())\n                        {\n                            try\n                            {\n                                using (var key = paths.OpenSubKey(entry))\n                                    if (key != null) AddDesktopApp(apps, key.GetValue(\"\") as string, null);\n                            }\n                            catch (Exception) { }\n                        }\n                    }\n                }\n                catch (Exception) { /* Continue with the other registry views. */ }\n            }\n\n            var result = new StringBuilder(\"[\");\n            foreach (var app in apps)\n            {\n                if (result.Length > 1) result.Append(',');\n                result.AppendFormat(\"{{\\\"label\\\":\\\"{0}\\\",\\\"path\\\":\\\"{1}\\\",\\\"processName\\\":\\\"{2}\\\"}}\",\n                    EscapeJson(app.Value), EscapeJson(app.Key), EscapeJson(Path.GetFileNameWithoutExtension(app.Key)));\n            }\n            return result.Append(']').ToString();\n        }\n\n\n        static void HandleCommand(string json)\n        {\n            string id = GetJsonString(json, \"id\");\n            string cmd = GetJsonString(json, \"cmd\");\n\n            try\n            {\n                if (cmd == \"find_obsidian\")\n                {\n                    long pid = GetJsonLong(json, \"pid\", 0);\n                    long ppid = GetJsonLong(json, \"ppid\", 0);\n                    string titleHint = GetJsonString(json, \"title\");\n                    IntPtr found = FindObsidianWindow((uint)pid, (uint)ppid, titleHint);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"hwnd\\\":\\\"{1}\\\"}}\", EscapeJson(id), found.ToInt64()));\n                }\n                else if (cmd == \"installed_apps\")\n                {\n                    Thread scan = new Thread(() =>\n                    {\n                        try\n                        {\n                            SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"apps\\\":{1}}}\",\n                                EscapeJson(id), InstalledAppsJson()));\n                        }\n                        catch (Exception)\n                        {\n                            SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":false}}\", EscapeJson(id)));\n                        }\n                    });\n                    scan.IsBackground = true;\n                    scan.SetApartmentState(ApartmentState.STA);\n                    scan.Start();\n                }\n                else if (cmd == \"window_path\")\n                {\n                    uint pid;\n                    GetWindowThreadProcessId(new IntPtr(GetJsonLong(json, \"hwnd\", 0)), out pid);\n                    string exe = \"\";\n                    try\n                    {\n                        using (Process process = Process.GetProcessById((int)pid))\n                            exe = process.MainModule.FileName;\n                    }\n                    catch { } // Elevated and packaged processes may deny access.\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"path\\\":\\\"{1}\\\"}}\", EscapeJson(id), EscapeJson(exe)));\n                }\n                else if (cmd == \"file_icon\")\n                {\n                    string file = GetJsonString(json, \"path\");\n                    string png = \"\";\n                    if (File.Exists(file))\n                    {\n                        using (var icon = System.Drawing.Icon.ExtractAssociatedIcon(file))\n                        using (var bitmap = icon.ToBitmap())\n                        using (var stream = new MemoryStream())\n                        {\n                            bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);\n                            png = Convert.ToBase64String(stream.ToArray());\n                        }\n                    }\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"png\\\":\\\"{1}\\\"}}\", EscapeJson(id), png));\n                }\n                else if (cmd == \"list_windows\")\n                {\n                    long obsidianHwndVal = GetJsonLong(json, \"obsidianHwnd\", 0);\n                    string listJson = ListWindowsJson(new IntPtr(obsidianHwndVal));\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"windows\\\":{1}}}\", EscapeJson(id), listJson));\n                }\n                else if (cmd == \"dock\")\n                {\n                    long hwndVal = GetJsonLong(json, \"hwnd\", 0);\n                    long obsVal = GetJsonLong(json, \"obsidianHwnd\", 0);\n                    string mode = GetJsonString(json, \"mode\");\n                    if (string.IsNullOrEmpty(mode)) mode = \"overlay\";\n                    bool borderless = GetJsonBool(json, \"borderless\", false);\n                    int opacity = (int)GetJsonLong(json, \"opacity\", 100);\n                    int x = (int)GetJsonLong(json, \"x\", 0);\n                    int y = (int)GetJsonLong(json, \"y\", 0);\n                    int w = (int)GetJsonLong(json, \"width\", 400);\n                    int h = (int)GetJsonLong(json, \"height\", 300);\n\n                    bool ok = DockWindow(new IntPtr(hwndVal), new IntPtr(obsVal), mode, borderless, opacity, x, y, w, h);\n                    string title = GetWindowTitle(new IntPtr(hwndVal));\n                    uint pid;\n                    GetWindowThreadProcessId(new IntPtr(hwndVal), out pid);\n                    string proc = GetProcessNameSafe(pid);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":{1},\\\"hwnd\\\":\\\"{2}\\\",\\\"title\\\":\\\"{3}\\\",\\\"processName\\\":\\\"{4}\\\"}}\",\n                        EscapeJson(id), ok ? \"true\" : \"false\", hwndVal, EscapeJson(title), EscapeJson(proc)));\n                }\n                else if (cmd == \"update_rect\")\n                {\n                    long hwndVal = GetJsonLong(json, \"hwnd\", 0);\n                    int x = (int)GetJsonLong(json, \"x\", 0);\n                    int y = (int)GetJsonLong(json, \"y\", 0);\n                    int w = (int)GetJsonLong(json, \"width\", 0);\n                    int h = (int)GetJsonLong(json, \"height\", 0);\n                    bool visible = GetJsonBool(json, \"visible\", true);\n                    bool clearMinimized = GetJsonBool(json, \"restore\", false);\n                    UpdateDockedRect(hwndVal, x, y, w, h, visible, clearMinimized);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"sync_overlays\")\n                {\n                    long obsVal = GetJsonLong(json, \"obsidianHwnd\", 0);\n                    bool interactive = GetJsonBool(json, \"interactive\", false);\n                    string rectsRaw = GetJsonString(json, \"rects\");\n                    SyncOverlays(new IntPtr(obsVal), interactive, rectsRaw);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"restore_window\")\n                {\n                    long hwndVal = GetJsonLong(json, \"hwnd\", 0);\n                    RestoreMinimizedDockedWindow(hwndVal);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"set_style\")\n                {\n                    long hwndVal = GetJsonLong(json, \"hwnd\", 0);\n                    string mode = GetJsonString(json, \"mode\");\n                    bool borderless = GetJsonBool(json, \"borderless\", false);\n                    int opacity = (int)GetJsonLong(json, \"opacity\", 100);\n                    UpdateDockedStyle(hwndVal, mode, borderless, opacity);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"undock\")\n                {\n                    long hwndVal = GetJsonLong(json, \"hwnd\", 0);\n                    UndockWindow(hwndVal);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"undock_all\")\n                {\n                    ClearAllOverlayPopups();\n                    UndockAll();\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"pick_window\")\n                {\n                    long obsVal = GetJsonLong(json, \"obsidianHwnd\", 0);\n                    Thread pickThread = new Thread(() => RunPickWindow(id, new IntPtr(obsVal)));\n                    pickThread.IsBackground = true;\n                    pickThread.Start();\n                }\n                else if (cmd == \"cancel_pick\")\n                {\n                    IsPicking = false;\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"set_drag_zone\")\n                {\n                    string viewId = GetJsonString(json, \"viewId\");\n                    if (string.IsNullOrEmpty(viewId)) viewId = \"default\";\n                    bool enabled = GetJsonBool(json, \"enabled\", false);\n                    lock (SyncLock)\n                    {\n                        if (!enabled)\n                        {\n                            DragZones.Remove(viewId);\n                        }\n                        else\n                        {\n                            DragZones[viewId] = new DragZoneInfo\n                            {\n                                ViewId = viewId,\n                                ObsidianHwnd = new IntPtr(GetJsonLong(json, \"obsidianHwnd\", 0)),\n                                RelX = (int)GetJsonLong(json, \"x\", 0),\n                                RelY = (int)GetJsonLong(json, \"y\", 0),\n                                Width = (int)GetJsonLong(json, \"width\", 0),\n                                Height = (int)GetJsonLong(json, \"height\", 0)\n                            };\n                        }\n                    }\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else\n                {\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":false,\\\"error\\\":\\\"Unknown cmd\\\"}}\", EscapeJson(id)));\n                }\n            }\n            catch (Exception ex)\n            {\n                SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":false,\\\"error\\\":\\\"{1}\\\"}}\", EscapeJson(id), EscapeJson(ex.Message)));\n            }\n        }\n\n        // Format of rectsRaw: \"x,y,w,h,cornerPref;x,y,w,h,cornerPref\"\n        static void SyncOverlays(IntPtr obsHwnd, bool interactive, string rectsRaw)\n        {\n            lock (SyncLock)\n            {\n                if (obsHwnd != IntPtr.Zero)\n                {\n                    OverlayObsidianHwnd = obsHwnd;\n                }\n\n                DesiredOverlayRects.Clear();\n                if (!string.IsNullOrEmpty(rectsRaw))\n                {\n                    string[] items = rectsRaw.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries);\n                    for (int i = 0; i < items.Length && DesiredOverlayRects.Count < 4; i++)\n                    {\n                        string[] parts = items[i].Split(',');\n                        if (parts.Length >= 5)\n                        {\n                            int rx, ry, rw, rh, cp;\n                            if (int.TryParse(parts[0], out rx) &&\n                                int.TryParse(parts[1], out ry) &&\n                                int.TryParse(parts[2], out rw) &&\n                                int.TryParse(parts[3], out rh) &&\n                                int.TryParse(parts[4], out cp))\n                            {\n                                if (rw > 4 && rh > 4)\n                                {\n                                    DesiredOverlayRects.Add(new OverlayRectInfo\n                                    {\n                                        X = rx,\n                                        Y = ry,\n                                        Width = rw,\n                                        Height = rh,\n                                        CornerPref = cp\n                                    });\n                                }\n                            }\n                        }\n                    }\n                }\n\n                foreach (var kv in DockedWindows)\n                {\n                    var st = kv.Value;\n                    if (st.InputPassthrough != interactive)\n                    {\n                        st.InputPassthrough = interactive;\n                        ApplyExtendedStyle(st);\n                    }\n                }\n            }\n\n            RequestOverlayUiSync();\n        }\n\n        static void ApplyExtendedStyle(DockedWindowState state)\n        {\n            IntPtr hWnd = state.Hwnd;\n            if (!IsWindow(hWnd)) return;\n\n            int exStyle = state.OriginalExStyle;\n            if (state.Opacity < 100 || state.InputPassthrough)\n            {\n                exStyle |= WS_EX_LAYERED;\n                if (state.InputPassthrough)\n                {\n                    exStyle |= WS_EX_TRANSPARENT;\n                }\n                else\n                {\n                    exStyle &= ~WS_EX_TRANSPARENT;\n                }\n                SetWindowLong32(hWnd, GWL_EXSTYLE, exStyle);\n                byte alpha = (byte)Math.Max(50, Math.Min(255, (state.Opacity * 255) / 100));\n                SetLayeredWindowAttributes(hWnd, 0, alpha, LWA_ALPHA);\n            }\n            else\n            {\n                exStyle &= ~WS_EX_TRANSPARENT;\n                SetWindowLong32(hWnd, GWL_EXSTYLE, exStyle);\n                if ((exStyle & WS_EX_LAYERED) != 0)\n                {\n                    SetLayeredWindowAttributes(hWnd, 0, 255, LWA_ALPHA);\n                }\n            }\n        }\n\n        static IntPtr FindObsidianWindow(uint targetPid, uint targetPpid, string titleHint)\n        {\n            IntPtr exactMatch = IntPtr.Zero;\n            IntPtr pidMatch = IntPtr.Zero;\n            IntPtr fallbackMatch = IntPtr.Zero;\n\n            EnumWindows((hWnd, lParam) =>\n            {\n                if (!IsWindowVisible(hWnd)) return true;\n                string title = GetWindowTitle(hWnd);\n                if (string.IsNullOrEmpty(title)) return true;\n                string cls = GetWindowClass(hWnd);\n                if (cls != \"Chrome_WidgetWin_1\") return true;\n\n                uint pid;\n                GetWindowThreadProcessId(hWnd, out pid);\n\n                if (!string.IsNullOrEmpty(titleHint) && title.Equals(titleHint, StringComparison.OrdinalIgnoreCase))\n                {\n                    exactMatch = hWnd;\n                    return false;\n                }\n                if ((targetPpid != 0 && pid == targetPpid) || (targetPid != 0 && pid == targetPid))\n                {\n                    pidMatch = hWnd;\n                }\n                if (!string.IsNullOrEmpty(titleHint) && title.IndexOf(titleHint, StringComparison.OrdinalIgnoreCase) >= 0)\n                {\n                    if (exactMatch == IntPtr.Zero) exactMatch = hWnd;\n                }\n                if (title.IndexOf(\"Obsidian\", StringComparison.OrdinalIgnoreCase) >= 0)\n                {\n                    fallbackMatch = hWnd;\n                }\n                return true;\n            }, IntPtr.Zero);\n\n            if (exactMatch != IntPtr.Zero) return exactMatch;\n            if (pidMatch != IntPtr.Zero) return pidMatch;\n            return fallbackMatch;\n        }\n\n        class WinCandidate\n        {\n            public long Hwnd;\n            public string Title;\n            public string ProcessName;\n            public uint Pid;\n            public string ClassName;\n            public int Width;\n            public int Height;\n            public long Area;\n        }\n\n        static bool IsSingleMainWindowProcess(string procName)\n        {\n            if (string.IsNullOrEmpty(procName)) return false;\n            string p = procName.ToLowerInvariant();\n            return p.Contains(\"weixin\") || p.Contains(\"wechat\") || p.Contains(\"flclash\") || p.Contains(\"chatgpt\") || p == \"qq\" || p == \"tim\";\n        }\n\n        static string ListWindowsJson(IntPtr obsidianHwnd)\n        {\n            uint obsidianPid = 0;\n            if (obsidianHwnd != IntPtr.Zero)\n            {\n                GetWindowThreadProcessId(obsidianHwnd, out obsidianPid);\n            }\n            uint selfPid = (uint)Process.GetCurrentProcess().Id;\n\n            HashSet<uint> dockedSinglePids = new HashSet<uint>();\n            HashSet<long> dockedHwnds = new HashSet<long>();\n            lock (SyncLock)\n            {\n                foreach (var kv in DockedWindows)\n                {\n                    dockedHwnds.Add(kv.Key);\n                    if (kv.Value.ProcessId != 0)\n                    {\n                        string dProc = GetProcessNameSafe(kv.Value.ProcessId);\n                        if (IsSingleMainWindowProcess(dProc))\n                        {\n                            dockedSinglePids.Add(kv.Value.ProcessId);\n                        }\n                    }\n                }\n            }\n\n            Dictionary<string, WinCandidate> bestByGroup = new Dictionary<string, WinCandidate>();\n\n            EnumWindows((hWnd, lParam) =>\n            {\n                if (hWnd == obsidianHwnd) return true;\n                if (!IsWindowVisible(hWnd)) return true;\n                if (IsWindowCloaked(hWnd)) return true;\n                if (dockedHwnds.Contains(hWnd.ToInt64())) return true;\n\n                uint pid;\n                GetWindowThreadProcessId(hWnd, out pid);\n                if (pid == selfPid || (obsidianPid != 0 && pid == obsidianPid)) return true;\n                if (dockedSinglePids.Contains(pid)) return true;\n\n                int exStyle = GetWindowLong32(hWnd, GWL_EXSTYLE);\n                if ((exStyle & WS_EX_TOOLWINDOW) != 0 && (exStyle & WS_EX_APPWINDOW) == 0)\n                    return true;\n                if ((exStyle & WS_EX_NOACTIVATE) != 0 || (exStyle & WS_EX_TRANSPARENT) != 0)\n                    return true;\n\n                IntPtr owner = GetWindow(hWnd, 4); // GW_OWNER = 4\n                if (owner != IntPtr.Zero && (exStyle & WS_EX_APPWINDOW) == 0)\n                    return true;\n\n                string title = GetWindowTitle(hWnd);\n                if (string.IsNullOrWhiteSpace(title)) return true;\n\n                string cls = GetWindowClass(hWnd);\n                if (cls == \"Progman\" || cls == \"WorkerW\" || cls == \"Shell_TrayWnd\" ||\n                    cls == \"Windows.UI.Core.CoreWindow\" ||\n                    cls.IndexOf(\"Shadow\", StringComparison.OrdinalIgnoreCase) >= 0 ||\n                    cls.IndexOf(\"ToolTip\", StringComparison.OrdinalIgnoreCase) >= 0)\n                    return true;\n\n                RECT r;\n                GetWindowRect(hWnd, out r);\n                int w = r.Right - r.Left;\n                int h = r.Bottom - r.Top;\n\n                if (!IsIconic(hWnd) && (w < 240 || h < 180))\n                    return true;\n\n                string procName = GetProcessNameSafe(pid);\n                long area = (long)Math.Max(1, w) * Math.Max(1, h);\n\n                string groupKey = IsSingleMainWindowProcess(procName)\n                    ? (\"pid:\" + pid.ToString())\n                    : (\"pid_title:\" + pid.ToString() + \":\" + title);\n\n                WinCandidate existing;\n                if (!bestByGroup.TryGetValue(groupKey, out existing) || area > existing.Area)\n                {\n                    bestByGroup[groupKey] = new WinCandidate\n                    {\n                        Hwnd = hWnd.ToInt64(),\n                        Title = title,\n                        ProcessName = procName,\n                        Pid = pid,\n                        ClassName = cls,\n                        Width = w,\n                        Height = h,\n                        Area = area\n                    };\n                }\n                return true;\n            }, IntPtr.Zero);\n\n            List<WinCandidate> candidates = new List<WinCandidate>(bestByGroup.Values);\n            candidates.Sort((a, b) => b.Area.CompareTo(a.Area));\n\n            StringBuilder sb = new StringBuilder();\n            sb.Append(\"[\");\n            for (int i = 0; i < candidates.Count; i++)\n            {\n                var c = candidates[i];\n                if (i > 0) sb.Append(\",\");\n                sb.AppendFormat(\"{{\\\"hwnd\\\":\\\"{0}\\\",\\\"title\\\":\\\"{1}\\\",\\\"processName\\\":\\\"{2}\\\",\\\"pid\\\":{3},\\\"className\\\":\\\"{4}\\\",\\\"width\\\":{5},\\\"height\\\":{6}}}\",\n                    c.Hwnd, EscapeJson(c.Title), EscapeJson(c.ProcessName), c.Pid, EscapeJson(c.ClassName), c.Width, c.Height);\n            }\n            sb.Append(\"]\");\n            return sb.ToString();\n        }\n\n        static bool DockWindow(IntPtr targetHwnd, IntPtr obsidianHwnd, string mode, bool borderless, int opacity, int x, int y, int w, int h)\n        {\n            if (!IsWindow(targetHwnd) || !IsWindow(obsidianHwnd)) return false;\n\n            SetWindowRgn(targetHwnd, IntPtr.Zero, true);\n\n            uint targetPid;\n            GetWindowThreadProcessId(targetHwnd, out targetPid);\n\n            lock (SyncLock)\n            {\n                OverlayObsidianHwnd = obsidianHwnd;\n                long key = targetHwnd.ToInt64();\n                DockedWindowState state;\n                if (!DockedWindows.TryGetValue(key, out state))\n                {\n                    WINDOWPLACEMENT placement = new WINDOWPLACEMENT();\n                    placement.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));\n                    if (!GetWindowPlacement(targetHwnd, ref placement)) placement.length = 0;\n                    if (IsIconic(targetHwnd))\n                    {\n                        ShowWindow(targetHwnd, SW_RESTORE);\n                        Thread.Sleep(50);\n                    }\n                    bool zoomed = IsZoomed(targetHwnd);\n                    if (zoomed)\n                    {\n                        ShowWindow(targetHwnd, SW_RESTORE);\n                        Thread.Sleep(50);\n                    }\n\n                    RECT rect;\n                    GetWindowRect(targetHwnd, out rect);\n\n                    state = new DockedWindowState\n                    {\n                        Hwnd = targetHwnd,\n                        ObsidianHwnd = obsidianHwnd,\n                        ProcessId = targetPid,\n                        OriginalParent = GetParent(targetHwnd),\n                        OriginalOwner = GetWindowLongPtr(targetHwnd, GWLP_HWNDPARENT),\n                        OriginalStyle = GetWindowLong32(targetHwnd, GWL_STYLE),\n                        OriginalExStyle = GetWindowLong32(targetHwnd, GWL_EXSTYLE),\n                        OriginalRect = rect,\n                        WasMaximized = zoomed,\n                        Placement = placement,\n                        Mode = mode,\n                        Borderless = borderless,\n                        Opacity = Math.Max(20, Math.Min(100, opacity)),\n                        RelX = x,\n                        RelY = y,\n                        Width = Math.Max(100, w),\n                        Height = Math.Max(100, h),\n                        Visible = true,\n                        MinimizedByUser = false,\n                        InputPassthrough = false\n                    };\n                    DockedWindows[key] = state;\n                }\n                else\n                {\n                    state.ObsidianHwnd = obsidianHwnd;\n                    state.ProcessId = targetPid;\n                    state.Mode = mode;\n                    state.Borderless = borderless;\n                    state.Opacity = Math.Max(20, Math.Min(100, opacity));\n                    state.RelX = x;\n                    state.RelY = y;\n                    state.Width = Math.Max(100, w);\n                    state.Height = Math.Max(100, h);\n                    state.Visible = true;\n                    state.MinimizedByUser = false;\n                    state.InputPassthrough = false;\n                }\n\n                ApplyDockStyle(state);\n                ApplyWindowPosition(state, true);\n            }\n            return true;\n        }\n\n        static void ApplyDockStyle(DockedWindowState state)\n        {\n            IntPtr hWnd = state.Hwnd;\n            if (!IsWindow(hWnd)) return;\n\n            if (IsIconic(hWnd))\n            {\n                ShowWindow(hWnd, SW_RESTORE);\n            }\n\n            SetWindowRgn(hWnd, IntPtr.Zero, false);\n\n            int style = state.OriginalStyle;\n            if (state.Borderless)\n            {\n                style &= ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER);\n            }\n\n            if (state.Mode == \"child\")\n            {\n                SetWindowLongPtr(hWnd, GWLP_HWNDPARENT, IntPtr.Zero);\n                style &= ~WS_POPUP;\n                style |= WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;\n                SetWindowLong32(hWnd, GWL_STYLE, style);\n                SetParent(hWnd, state.ObsidianHwnd);\n\n                uint targetTid, obsTid, dummy1, dummy2;\n                targetTid = GetWindowThreadProcessId(hWnd, out dummy1);\n                obsTid = GetWindowThreadProcessId(state.ObsidianHwnd, out dummy2);\n                if (targetTid != 0 && obsTid != 0 && targetTid != obsTid)\n                {\n                    AttachThreadInput(targetTid, obsTid, true);\n                }\n            }\n            else\n            {\n                if (GetParent(hWnd) == state.ObsidianHwnd)\n                {\n                    SetParent(hWnd, IntPtr.Zero);\n                }\n                style &= ~WS_CHILD;\n                SetWindowLong32(hWnd, GWL_STYLE, style);\n                SetWindowLongPtr(hWnd, GWLP_HWNDPARENT, state.ObsidianHwnd);\n            }\n\n            ApplyExtendedStyle(state);\n\n            SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0,\n                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);\n        }\n\n        static void ApplyWindowPosition(DockedWindowState state, bool forceFrameChanged)\n        {\n            if (!IsWindow(state.Hwnd) || !IsWindow(state.ObsidianHwnd)) return;\n\n            bool obsMinimized = IsIconic(state.ObsidianHwnd);\n            if (!state.Visible || state.MinimizedByUser || obsMinimized || state.Width <= 20 || state.Height <= 20)\n            {\n                ShowWindow(state.Hwnd, SW_HIDE);\n                return;\n            }\n\n            if (IsIconic(state.Hwnd))\n            {\n                ShowWindow(state.Hwnd, SW_RESTORE);\n            }\n\n            int targetX = state.RelX;\n            int targetY = state.RelY;\n\n            if (state.Mode != \"child\")\n            {\n                SetWindowLongPtr(state.Hwnd, GWLP_HWNDPARENT, state.ObsidianHwnd);\n                POINT pt = new POINT { X = 0, Y = 0 };\n                ClientToScreen(state.ObsidianHwnd, ref pt);\n                targetX += pt.X;\n                targetY += pt.Y;\n            }\n\n            uint flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;\n            if (forceFrameChanged) flags |= SWP_FRAMECHANGED;\n\n            SetWindowPos(state.Hwnd, HWND_TOP, targetX, targetY, state.Width, state.Height, flags);\n            MoveWindow(state.Hwnd, targetX, targetY, state.Width, state.Height, true);\n        }\n\n        static void UpdateDockedRect(long hwndVal, int x, int y, int w, int h, bool visible, bool clearMinimized)\n        {\n            lock (SyncLock)\n            {\n                DockedWindowState state;\n                if (DockedWindows.TryGetValue(hwndVal, out state))\n                {\n                    state.RelX = x;\n                    state.RelY = y;\n                    state.Width = w;\n                    state.Height = h;\n                    state.Visible = visible;\n                    if (clearMinimized) state.MinimizedByUser = false;\n                    ApplyWindowPosition(state, false);\n                }\n            }\n        }\n\n        static void RestoreMinimizedDockedWindow(long hwndVal)\n        {\n            lock (SyncLock)\n            {\n                DockedWindowState state;\n                if (DockedWindows.TryGetValue(hwndVal, out state))\n                {\n                    state.MinimizedByUser = false;\n                    state.Visible = true;\n                    if (IsIconic(state.Hwnd))\n                    {\n                        ShowWindow(state.Hwnd, SW_RESTORE);\n                    }\n                    ApplyDockStyle(state);\n                    ApplyWindowPosition(state, true);\n                }\n            }\n        }\n\n        static void UpdateDockedStyle(long hwndVal, string mode, bool borderless, int opacity)\n        {\n            lock (SyncLock)\n            {\n                DockedWindowState state;\n                if (DockedWindows.TryGetValue(hwndVal, out state))\n                {\n                    if (!string.IsNullOrEmpty(mode)) state.Mode = mode;\n                    state.Borderless = borderless;\n                    if (opacity > 0) state.Opacity = Math.Max(20, Math.Min(100, opacity));\n                    ApplyDockStyle(state);\n                    ApplyWindowPosition(state, true);\n                }\n            }\n        }\n\n        static void UndockWindow(long hwndVal)\n        {\n            lock (SyncLock)\n            {\n                DockedWindowState state;\n                if (DockedWindows.TryGetValue(hwndVal, out state))\n                {\n                    DockedWindows.Remove(hwndVal);\n                    RestoreWindowState(state);\n                }\n            }\n        }\n\n        static void UndockAll()\n        {\n            lock (SyncLock)\n            {\n                foreach (var kv in DockedWindows)\n                {\n                    RestoreWindowState(kv.Value);\n                }\n                DockedWindows.Clear();\n            }\n        }\n\n        static void RestoreWindowState(DockedWindowState state)\n        {\n            IntPtr hWnd = state.Hwnd;\n            if (!IsWindow(hWnd)) return;\n\n            try\n            {\n                uint targetTid, obsTid, d1, d2;\n                targetTid = GetWindowThreadProcessId(hWnd, out d1);\n                obsTid = GetWindowThreadProcessId(state.ObsidianHwnd, out d2);\n                if (targetTid != 0 && obsTid != 0 && targetTid != obsTid)\n                {\n                    AttachThreadInput(targetTid, obsTid, false);\n                }\n            }\n            catch { }\n\n            SetWindowRgn(hWnd, IntPtr.Zero, false);\n\n            if (IsIconic(hWnd))\n            {\n                ShowWindow(hWnd, SW_RESTORE);\n            }\n\n            SetParent(hWnd, state.OriginalParent);\n            SetWindowLongPtr(hWnd, GWLP_HWNDPARENT, state.OriginalOwner);\n            SetWindowLong32(hWnd, GWL_STYLE, state.OriginalStyle);\n            int origEx = state.OriginalExStyle & ~WS_EX_TRANSPARENT;\n            SetWindowLong32(hWnd, GWL_EXSTYLE, origEx);\n            if ((origEx & WS_EX_LAYERED) != 0)\n            {\n                SetLayeredWindowAttributes(hWnd, 0, 255, LWA_ALPHA);\n            }\n\n            if (state.Placement.length != 0)\n            {\n                SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0,\n                    SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);\n                if (SetWindowPlacement(hWnd, ref state.Placement)) return;\n            }\n\n            int w = Math.Max(300, state.OriginalRect.Right - state.OriginalRect.Left);\n            int h = Math.Max(200, state.OriginalRect.Bottom - state.OriginalRect.Top);\n\n            SetWindowPos(hWnd, IntPtr.Zero, state.OriginalRect.Left, state.OriginalRect.Top, w, h,\n                SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);\n            ShowWindow(hWnd, state.WasMaximized ? 3 : SW_SHOWNORMAL);\n        }\n\n        static void RunPickWindow(string reqId, IntPtr obsidianHwnd)\n        {\n            IsPicking = true;\n            while (IsPicking && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)\n            {\n                Thread.Sleep(20);\n            }\n\n            IntPtr lastHover = IntPtr.Zero;\n            while (IsPicking && IsRunning)\n            {\n                if ((GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0)\n                {\n                    IsPicking = false;\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":false,\\\"cancelled\\\":true}}\", EscapeJson(reqId)));\n                    return;\n                }\n\n                POINT pt;\n                if (GetCursorPos(out pt))\n                {\n                    IntPtr hWnd = WindowFromPoint(pt);\n                    IntPtr root = GetAncestor(hWnd, GA_ROOT);\n                    if (root != IntPtr.Zero && root != lastHover)\n                    {\n                        lastHover = root;\n                        string hoverTitle = GetWindowTitle(root);\n                        uint hoverPid;\n                        GetWindowThreadProcessId(root, out hoverPid);\n                        string hoverProc = GetProcessNameSafe(hoverPid);\n                        SendJson(string.Format(\"{{\\\"event\\\":\\\"pick_hover\\\",\\\"hwnd\\\":\\\"{0}\\\",\\\"title\\\":\\\"{1}\\\",\\\"processName\\\":\\\"{2}\\\"}}\",\n                            root.ToInt64(), EscapeJson(hoverTitle), EscapeJson(hoverProc)));\n                    }\n\n                    if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)\n                    {\n                        IsPicking = false;\n                        if (root != IntPtr.Zero && root != obsidianHwnd)\n                        {\n                            string title = GetWindowTitle(root);\n                            uint pid;\n                            GetWindowThreadProcessId(root, out pid);\n                            string proc = GetProcessNameSafe(pid);\n                            SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"hwnd\\\":\\\"{1}\\\",\\\"title\\\":\\\"{2}\\\",\\\"processName\\\":\\\"{3}\\\"}}\",\n                                EscapeJson(reqId), root.ToInt64(), EscapeJson(title), EscapeJson(proc)));\n                        }\n                        else\n                        {\n                            SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":false,\\\"cancelled\\\":true,\\\"reason\\\":\\\"Clicked Obsidian itself\\\"}}\", EscapeJson(reqId)));\n                        }\n                        return;\n                    }\n                }\n                Thread.Sleep(25);\n            }\n        }\n\n        static void SyncLoop()\n        {\n            IntPtr draggingHwnd = IntPtr.Zero;\n            RECT dragInitialRect = new RECT();\n            bool wasMouseDown = false;\n            string hoveredViewId = null;\n\n            while (IsRunning)\n            {\n                try\n                {\n                    lock (SyncLock)\n                    {\n                        if (DockedWindows.Count > 0)\n                        {\n                            List<long> deadKeys = null;\n                            foreach (var kv in DockedWindows)\n                            {\n                                var st = kv.Value;\n                                if (!IsWindow(st.Hwnd))\n                                {\n                                    if (deadKeys == null) deadKeys = new List<long>();\n                                    deadKeys.Add(kv.Key);\n                                    continue;\n                                }\n\n                                if (IsIconic(st.Hwnd) && !IsIconic(st.ObsidianHwnd))\n                                {\n                                    ShowWindow(st.Hwnd, SW_RESTORE);\n                                    ShowWindow(st.Hwnd, SW_HIDE);\n                                    if (!st.MinimizedByUser)\n                                    {\n                                        st.MinimizedByUser = true;\n                                        SendJson(string.Format(\"{{\\\"event\\\":\\\"window_minimized\\\",\\\"hwnd\\\":\\\"{0}\\\"}}\", kv.Key));\n                                    }\n                                    continue;\n                                }\n\n                                if (st.MinimizedByUser)\n                                {\n                                    if (IsWindowVisible(st.Hwnd)) ShowWindow(st.Hwnd, SW_HIDE);\n                                    continue;\n                                }\n\n                                if (st.Mode != \"child\" && st.Visible && IsWindow(st.ObsidianHwnd))\n                                {\n                                    if (IsIconic(st.ObsidianHwnd))\n                                    {\n                                        if (IsWindowVisible(st.Hwnd)) ShowWindow(st.Hwnd, SW_HIDE);\n                                    }\n                                    else\n                                    {\n                                        POINT pt = new POINT { X = 0, Y = 0 };\n                                        ClientToScreen(st.ObsidianHwnd, ref pt);\n                                        RECT curRect;\n                                        GetWindowRect(st.Hwnd, out curRect);\n                                        int expectedX = pt.X + st.RelX;\n                                        int expectedY = pt.Y + st.RelY;\n                                        int curW = curRect.Right - curRect.Left;\n                                        int curH = curRect.Bottom - curRect.Top;\n\n                                        if (Math.Abs(curRect.Left - expectedX) > 1 ||\n                                            Math.Abs(curRect.Top - expectedY) > 1 ||\n                                            Math.Abs(curW - st.Width) > 1 ||\n                                            Math.Abs(curH - st.Height) > 1)\n                                        {\n                                            SetWindowPos(st.Hwnd, IntPtr.Zero, expectedX, expectedY, st.Width, st.Height,\n                                                SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING);\n                                        }\n                                    }\n                                }\n                            }\n\n                            if (deadKeys != null)\n                            {\n                                foreach (long k in deadKeys)\n                                {\n                                    DockedWindows.Remove(k);\n                                    SendJson(string.Format(\"{{\\\"event\\\":\\\"window_closed\\\",\\\"hwnd\\\":\\\"{0}\\\"}}\", k));\n                                }\n                            }\n                        }\n\n                        if (DragZones.Count > 0 && !IsPicking)\n                        {\n                            bool mouseDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;\n                            IntPtr fg = GetForegroundWindow();\n\n                            if (mouseDown)\n                            {\n                                if (!wasMouseDown)\n                                {\n                                    wasMouseDown = true;\n                                    bool isObsidian = false;\n                                    foreach (var dz in DragZones.Values)\n                                    {\n                                        if (fg == dz.ObsidianHwnd) { isObsidian = true; break; }\n                                    }\n                                    if (fg != IntPtr.Zero && !isObsidian && !DockedWindows.ContainsKey(fg.ToInt64()))\n                                    {\n                                        draggingHwnd = fg;\n                                        GetWindowRect(fg, out dragInitialRect);\n                                    }\n                                    else\n                                    {\n                                        draggingHwnd = IntPtr.Zero;\n                                    }\n                                }\n                                else if (draggingHwnd != IntPtr.Zero && IsWindow(draggingHwnd))\n                                {\n                                    RECT nowRect;\n                                    GetWindowRect(draggingHwnd, out nowRect);\n                                    bool moved = Math.Abs(nowRect.Left - dragInitialRect.Left) > 8 ||\n                                                 Math.Abs(nowRect.Top - dragInitialRect.Top) > 8;\n                                    if (moved)\n                                    {\n                                        POINT cursor;\n                                        GetCursorPos(out cursor);\n                                        string matchViewId = null;\n\n                                        foreach (var dz in DragZones.Values)\n                                        {\n                                            if (!IsWindow(dz.ObsidianHwnd)) continue;\n                                            POINT obsOrigin = new POINT { X = 0, Y = 0 };\n                                            ClientToScreen(dz.ObsidianHwnd, ref obsOrigin);\n                                            int zoneLeft = obsOrigin.X + dz.RelX;\n                                            int zoneTop = obsOrigin.Y + dz.RelY;\n                                            int zoneRight = zoneLeft + dz.Width;\n                                            int zoneBottom = zoneTop + dz.Height;\n\n                                            if (cursor.X >= zoneLeft && cursor.X <= zoneRight &&\n                                                cursor.Y >= zoneTop && cursor.Y <= zoneBottom)\n                                            {\n                                                matchViewId = dz.ViewId;\n                                                break;\n                                            }\n                                        }\n\n                                        if (matchViewId != hoveredViewId)\n                                        {\n                                            hoveredViewId = matchViewId;\n                                            string t = GetWindowTitle(draggingHwnd);\n                                            SendJson(string.Format(\"{{\\\"event\\\":\\\"drag_hover\\\",\\\"viewId\\\":\\\"{0}\\\",\\\"inside\\\":{1},\\\"hwnd\\\":\\\"{2}\\\",\\\"title\\\":\\\"{3}\\\"}}\",\n                                                EscapeJson(matchViewId ?? \"\"), matchViewId != null ? \"true\" : \"false\", draggingHwnd.ToInt64(), EscapeJson(t)));\n                                        }\n                                    }\n                                }\n                            }\n                            else if (wasMouseDown)\n                            {\n                                wasMouseDown = false;\n                                if (hoveredViewId != null && draggingHwnd != IntPtr.Zero && IsWindow(draggingHwnd))\n                                {\n                                    string t = GetWindowTitle(draggingHwnd);\n                                    uint pid;\n                                    GetWindowThreadProcessId(draggingHwnd, out pid);\n                                    string proc = GetProcessNameSafe(pid);\n                                    SendJson(string.Format(\"{{\\\"id\\\":\\\"\\\",\\\"event\\\":\\\"drag_dropped\\\",\\\"viewId\\\":\\\"{0}\\\",\\\"hwnd\\\":\\\"{1}\\\",\\\"title\\\":\\\"{2}\\\",\\\"processName\\\":\\\"{3}\\\"}}\",\n                                        EscapeJson(hoveredViewId), draggingHwnd.ToInt64(), EscapeJson(t), EscapeJson(proc)));\n                                }\n                                hoveredViewId = null;\n                                draggingHwnd = IntPtr.Zero;\n                            }\n                        }\n                    }\n                }\n                catch { }\n\n                Thread.Sleep(16);\n            }\n        }\n    }\n}\n";
+const EMBEDDED_WIN32_HELPER_CS = "using System;\nusing System.Collections.Generic;\nusing System.Diagnostics;\nusing System.IO;\nusing System.Runtime.InteropServices;\nusing System.Text;\nusing System.Threading;\nusing Microsoft.Win32;\n\nnamespace ObsidianWindowDocker\n{\n    public class DockedWindowState\n    {\n        public IntPtr Hwnd;\n        public IntPtr ObsidianHwnd;\n        public uint ProcessId;\n        public IntPtr OriginalParent;\n        public IntPtr OriginalOwner;\n        public int OriginalStyle;\n        public int OriginalExStyle;\n        public RECT OriginalRect;\n        public bool WasMaximized;\n        public WINDOWPLACEMENT Placement;\n        public string Mode; // \"overlay\" or \"child\"\n        public bool Borderless;\n        public int Opacity; // 20 - 100\n        public int RelX;\n        public int RelY;\n        public int Width;\n        public int Height;\n        public bool Visible;\n        public bool MinimizedByUser;\n        public bool InputPassthrough;\n    }\n\n    public class DragZoneInfo\n    {\n        public string ViewId;\n        public IntPtr ObsidianHwnd;\n        public int RelX;\n        public int RelY;\n        public int Width;\n        public int Height;\n    }\n\n    public class OverlayRectInfo\n    {\n        public int X;\n        public int Y;\n        public int Width;\n        public int Height;\n        public int CornerPref; // 2 = DWMWCP_ROUND (8px), 3 = DWMWCP_ROUNDSMALL (4px)\n    }\n\n    public class OverlayPopupSlot\n    {\n        public IntPtr Hwnd;\n        public IntPtr ThumbId;\n        public IntPtr SourceHwnd;\n        public bool IsVisible;\n        public int LastCornerPref;\n        public int LastX;\n        public int LastY;\n        public int LastW;\n        public int LastH;\n    }\n\n    [StructLayout(LayoutKind.Sequential)]\n    public struct RECT\n    {\n        public int Left;\n        public int Top;\n        public int Right;\n        public int Bottom;\n    }\n\n    [StructLayout(LayoutKind.Sequential)]\n    public struct POINT\n    {\n        public int X;\n        public int Y;\n    }\n\n    [StructLayout(LayoutKind.Sequential)]\n    public struct DWM_THUMBNAIL_PROPERTIES\n    {\n        public uint dwFlags;\n        public RECT rcDestination;\n        public RECT rcSource;\n        public byte opacity;\n        [MarshalAs(UnmanagedType.Bool)]\n        public bool fVisible;\n        [MarshalAs(UnmanagedType.Bool)]\n        public bool fSourceClientAreaOnly;\n    }\n\n    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]\n    public struct WNDCLASSEXW\n    {\n        public uint cbSize;\n        public uint style;\n        public WndProcDelegate lpfnWndProc;\n        public int cbClsExtra;\n        public int cbWndExtra;\n        public IntPtr hInstance;\n        public IntPtr hIcon;\n        public IntPtr hCursor;\n        public IntPtr hbrBackground;\n        public string lpszMenuName;\n        public string lpszClassName;\n        public IntPtr hIconSm;\n    }\n\n    [StructLayout(LayoutKind.Sequential)]\n    public struct MSG\n    {\n        public IntPtr hwnd;\n        public uint message;\n        public IntPtr wParam;\n        public IntPtr lParam;\n        public uint time;\n        public POINT pt;\n    }\n\n    public delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);\n\n    [StructLayout(LayoutKind.Sequential)]\n    public struct WINDOWPLACEMENT\n    {\n        public int length, flags, showCmd;\n        public POINT minPosition, maxPosition;\n        public RECT normalPosition;\n    }\n\n    partial class Program\n    {\n        [DllImport(\"user32.dll\")]\n        static extern bool SetProcessDPIAware();\n\n        [DllImport(\"user32.dll\")]\n        static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);\n        delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool IsWindow(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool IsWindowVisible(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool IsIconic(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool SetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool IsZoomed(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern int GetWindowTextLength(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);\n\n        [DllImport(\"user32.dll\")]\n        static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr GetParent(IntPtr hWnd);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);\n\n        [DllImport(\"user32.dll\", EntryPoint = \"GetWindowLong\")]\n        static extern int GetWindowLong32(IntPtr hWnd, int nIndex);\n\n        [DllImport(\"user32.dll\", EntryPoint = \"SetWindowLong\")]\n        static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int dwNewLong);\n\n        [DllImport(\"user32.dll\", EntryPoint = \"GetWindowLongPtr\")]\n        static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);\n\n        [DllImport(\"user32.dll\", EntryPoint = \"SetWindowLongPtr\")]\n        static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);\n\n        static IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex)\n        {\n            if (IntPtr.Size == 8) return GetWindowLongPtr64(hWnd, nIndex);\n            return new IntPtr(GetWindowLong32(hWnd, nIndex));\n        }\n\n        static IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong)\n        {\n            if (IntPtr.Size == 8) return SetWindowLongPtr64(hWnd, nIndex, dwNewLong);\n            return new IntPtr(SetWindowLong32(hWnd, nIndex, dwNewLong.ToInt32()));\n        }\n\n        [DllImport(\"user32.dll\")]\n        static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool GetCursorPos(out POINT lpPoint);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr WindowFromPoint(POINT Point);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);\n\n        [DllImport(\"user32.dll\")]\n        static extern short GetAsyncKeyState(int vKey);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr GetForegroundWindow();\n\n        [DllImport(\"user32.dll\")]\n        static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);\n\n        [DllImport(\"user32.dll\")]\n        static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);\n\n        [DllImport(\"gdi32.dll\")]\n        static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int cx, int cy);\n\n        [DllImport(\"gdi32.dll\")]\n        static extern bool DeleteObject(IntPtr hObject);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern ushort RegisterClassExW(ref WNDCLASSEXW lpwcx);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern IntPtr CreateWindowExW(\n            uint dwExStyle,\n            string lpClassName,\n            string lpWindowName,\n            uint dwStyle,\n            int x,\n            int y,\n            int nWidth,\n            int nHeight,\n            IntPtr hWndParent,\n            IntPtr hMenu,\n            IntPtr hInstance,\n            IntPtr lpParam);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern int GetMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool TranslateMessage(ref MSG lpMsg);\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern IntPtr DispatchMessageW(ref MSG lpMsg);\n\n        [DllImport(\"user32.dll\")]\n        static extern bool PostMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);\n\n        [DllImport(\"kernel32.dll\", CharSet = CharSet.Unicode)]\n        static extern IntPtr GetModuleHandleW(string lpModuleName);\n\n        [DllImport(\"dwmapi.dll\")]\n        static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);\n\n        [DllImport(\"dwmapi.dll\")]\n        static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);\n\n        [DllImport(\"dwmapi.dll\")]\n        static extern int DwmRegisterThumbnail(IntPtr hwndDestination, IntPtr hwndSource, out IntPtr phThumbnailId);\n\n        [DllImport(\"dwmapi.dll\")]\n        static extern int DwmUnregisterThumbnail(IntPtr hThumbnailId);\n\n        [DllImport(\"dwmapi.dll\")]\n        static extern int DwmUpdateThumbnailProperties(IntPtr hThumbnailId, ref DWM_THUMBNAIL_PROPERTIES ptnProperties);\n\n        const int GWL_STYLE = -16;\n        const int GWL_EXSTYLE = -20;\n        const int GWLP_HWNDPARENT = -8;\n\n        const int WS_CHILD = 0x40000000;\n        const int WS_POPUP = unchecked((int)0x80000000);\n        const int WS_CAPTION = 0x00C00000;\n        const int WS_THICKFRAME = 0x00040000;\n        const int WS_MINIMIZEBOX = 0x00020000;\n        const int WS_MAXIMIZEBOX = 0x00010000;\n        const int WS_SYSMENU = 0x00080000;\n        const int WS_BORDER = 0x00800000;\n        const int WS_CLIPSIBLINGS = 0x04000000;\n        const int WS_CLIPCHILDREN = 0x02000000;\n\n        const int WS_EX_DLGMODALFRAME = 0x00000001;\n        const int WS_EX_TOPMOST = 0x00000008;\n        const int WS_EX_TRANSPARENT = 0x00000020;\n        const int WS_EX_TOOLWINDOW = 0x00000080;\n        const int WS_EX_WINDOWEDGE = 0x00000100;\n        const int WS_EX_CLIENTEDGE = 0x00000200;\n        const int WS_EX_STATICEDGE = 0x00020000;\n        const int WS_EX_APPWINDOW = 0x00040000;\n        const int WS_EX_LAYERED = 0x00080000;\n        const int WS_EX_NOACTIVATE = 0x08000000;\n\n        const uint LWA_ALPHA = 0x00000002;\n\n        const uint SWP_NOSIZE = 0x0001;\n        const uint SWP_NOMOVE = 0x0002;\n        const uint SWP_NOZORDER = 0x0004;\n        const uint SWP_NOACTIVATE = 0x0010;\n        const uint SWP_FRAMECHANGED = 0x0020;\n        const uint SWP_SHOWWINDOW = 0x0040;\n        const uint SWP_HIDEWINDOW = 0x0080;\n        const uint SWP_NOOWNERZORDER = 0x0200;\n        const uint SWP_NOSENDCHANGING = 0x0400;\n\n        static readonly IntPtr HWND_TOP = new IntPtr(0);\n        static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);\n\n        const int SW_HIDE = 0;\n        const int SW_SHOWNORMAL = 1;\n        const int SW_SHOWNOACTIVATE = 4;\n        const int SW_SHOW = 5;\n        const int SW_RESTORE = 9;\n\n        const uint GA_ROOT = 2;\n        const int VK_LBUTTON = 0x01;\n        const int VK_ESCAPE = 0x1B;\n        const int DWMWA_CLOAKED = 14;\n        const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;\n        const int DWMWA_BORDER_COLOR = 34;\n\n        const uint DWM_TNP_RECTDESTINATION = 0x00000001;\n        const uint DWM_TNP_RECTSOURCE = 0x00000002;\n        const uint DWM_TNP_OPACITY = 0x00000004;\n        const uint DWM_TNP_VISIBLE = 0x00000008;\n\n        const uint WM_NCHITTEST = 0x0084;\n        const uint WM_MOUSEACTIVATE = 0x0021;\n        const uint WM_ERASEBKGND = 0x0014;\n        const uint WM_APP_SYNC_OVERLAYS = 0x8001;\n\n        static readonly object SyncLock = new object();\n        static readonly Dictionary<long, DockedWindowState> DockedWindows = new Dictionary<long, DockedWindowState>();\n        static readonly Dictionary<string, DragZoneInfo> DragZones = new Dictionary<string, DragZoneInfo>();\n\n        static IntPtr OverlayObsidianHwnd = IntPtr.Zero;\n        static List<OverlayRectInfo> DesiredOverlayRects = new List<OverlayRectInfo>();\n        static readonly List<OverlayPopupSlot> PopupSlots = new List<OverlayPopupSlot>();\n        static WndProcDelegate KeepAliveWndProc;\n        static IntPtr OverlayMsgHwnd = IntPtr.Zero;\n\n        static volatile bool IsPicking = false;\n        static volatile bool IsRunning = true;\n\n        static void Main(string[] args)\n        {\n            try { if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware(); }\n            catch (EntryPointNotFoundException) { SetProcessDPIAware(); }\n\n            Console.InputEncoding = Encoding.UTF8;\n            Console.OutputEncoding = Encoding.UTF8;\n\n            Thread overlayThread = new Thread(OverlayUiThreadLoop);\n            overlayThread.IsBackground = true;\n            overlayThread.SetApartmentState(ApartmentState.STA);\n            overlayThread.Start();\n\n            Thread syncThread = new Thread(SyncLoop);\n            syncThread.IsBackground = true;\n            syncThread.Start();\n\n            string line;\n            while ((line = Console.ReadLine()) != null)\n            {\n                line = line.Trim();\n                if (string.IsNullOrEmpty(line)) continue;\n                HandleCommand(line);\n            }\n\n            IsRunning = false;\n            ClearAllOverlayPopups();\n            UndockAll();\n        }\n\n        static void OverlayUiThreadLoop()\n        {\n            try\n            {\n                KeepAliveWndProc = OverlayWndProc;\n                IntPtr hInst = GetModuleHandleW(null);\n                string clsName = \"ObsidianDockerOverlayPopup\";\n\n                WNDCLASSEXW wcex = new WNDCLASSEXW();\n                wcex.cbSize = (uint)Marshal.SizeOf(typeof(WNDCLASSEXW));\n                wcex.style = 0;\n                wcex.lpfnWndProc = KeepAliveWndProc;\n                wcex.hInstance = hInst;\n                wcex.hbrBackground = IntPtr.Zero;\n                wcex.lpszClassName = clsName;\n\n                RegisterClassExW(ref wcex);\n\n                uint exStyle = (uint)(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT);\n                uint style = unchecked((uint)WS_POPUP);\n\n                lock (SyncLock)\n                {\n                    for (int i = 0; i < 4; i++)\n                    {\n                        IntPtr hwnd = CreateWindowExW(exStyle, clsName, \"\", style, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, hInst, IntPtr.Zero);\n                        if (hwnd != IntPtr.Zero)\n                        {\n                            SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);\n                            try\n                            {\n                                int colorNone = unchecked((int)0xFFFFFFFE);\n                                DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref colorNone, sizeof(int));\n                            }\n                            catch { }\n\n                            PopupSlots.Add(new OverlayPopupSlot\n                            {\n                                Hwnd = hwnd,\n                                ThumbId = IntPtr.Zero,\n                                SourceHwnd = IntPtr.Zero,\n                                IsVisible = false,\n                                LastCornerPref = 0\n                            });\n                            if (OverlayMsgHwnd == IntPtr.Zero)\n                            {\n                                OverlayMsgHwnd = hwnd;\n                            }\n                        }\n                    }\n                }\n\n                MSG msg;\n                while (IsRunning && GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0)\n                {\n                    TranslateMessage(ref msg);\n                    DispatchMessageW(ref msg);\n                }\n            }\n            catch { }\n        }\n\n        static IntPtr OverlayWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)\n        {\n            if (msg == WM_NCHITTEST)\n            {\n                return new IntPtr(-1); // HTTRANSPARENT\n            }\n            if (msg == WM_MOUSEACTIVATE)\n            {\n                return new IntPtr(3); // MA_NOACTIVATE\n            }\n            if (msg == WM_ERASEBKGND)\n            {\n                return new IntPtr(1);\n            }\n            if (msg == WM_APP_SYNC_OVERLAYS)\n            {\n                ApplyOverlaysOnUiThread();\n                return IntPtr.Zero;\n            }\n            return DefWindowProcW(hWnd, msg, wParam, lParam);\n        }\n\n        static void RequestOverlayUiSync()\n        {\n            IntPtr target = OverlayMsgHwnd;\n            if (target != IntPtr.Zero)\n            {\n                PostMessageW(target, WM_APP_SYNC_OVERLAYS, IntPtr.Zero, IntPtr.Zero);\n            }\n        }\n\n        static void ApplyOverlaysOnUiThread()\n        {\n            lock (SyncLock)\n            {\n                IntPtr obsHwnd = OverlayObsidianHwnd;\n                bool obsValid = obsHwnd != IntPtr.Zero && IsWindow(obsHwnd) && IsWindowVisible(obsHwnd) && !IsIconic(obsHwnd);\n\n                if (!obsValid || DesiredOverlayRects.Count == 0)\n                {\n                    for (int i = 0; i < PopupSlots.Count; i++)\n                    {\n                        var slot = PopupSlots[i];\n                        if (slot.IsVisible)\n                        {\n                            ShowWindow(slot.Hwnd, SW_HIDE);\n                            slot.IsVisible = false;\n                        }\n                    }\n                    return;\n                }\n\n                RECT winRect;\n                GetWindowRect(obsHwnd, out winRect);\n                POINT clientOrigin = new POINT { X = 0, Y = 0 };\n                ClientToScreen(obsHwnd, ref clientOrigin);\n\n                int srcOffsetX = clientOrigin.X - winRect.Left;\n                int srcOffsetY = clientOrigin.Y - winRect.Top;\n\n                for (int i = 0; i < PopupSlots.Count; i++)\n                {\n                    var slot = PopupSlots[i];\n                    if (i < DesiredOverlayRects.Count)\n                    {\n                        OverlayRectInfo r = DesiredOverlayRects[i];\n                        if (r.Width <= 4 || r.Height <= 4)\n                        {\n                            if (slot.IsVisible)\n                            {\n                                ShowWindow(slot.Hwnd, SW_HIDE);\n                                slot.IsVisible = false;\n                            }\n                            continue;\n                        }\n\n                        if (slot.ThumbId == IntPtr.Zero || slot.SourceHwnd != obsHwnd)\n                        {\n                            if (slot.ThumbId != IntPtr.Zero)\n                            {\n                                try { DwmUnregisterThumbnail(slot.ThumbId); } catch { }\n                                slot.ThumbId = IntPtr.Zero;\n                            }\n                            IntPtr newThumb;\n                            if (DwmRegisterThumbnail(slot.Hwnd, obsHwnd, out newThumb) == 0)\n                            {\n                                slot.ThumbId = newThumb;\n                                slot.SourceHwnd = obsHwnd;\n                            }\n                        }\n\n                        int screenX = clientOrigin.X + r.X;\n                        int screenY = clientOrigin.Y + r.Y;\n\n                        if (slot.LastX != screenX || slot.LastY != screenY || slot.LastW != r.Width || slot.LastH != r.Height)\n                        {\n                            SetWindowPos(slot.Hwnd, HWND_TOPMOST, screenX, screenY, r.Width, r.Height,\n                                SWP_NOACTIVATE | SWP_NOSENDCHANGING | (slot.IsVisible ? SWP_SHOWWINDOW : 0));\n                        }\n\n                        if (slot.LastCornerPref != r.CornerPref || slot.LastW != r.Width || slot.LastH != r.Height)\n                        {\n                            slot.LastCornerPref = r.CornerPref;\n                            int pref = r.CornerPref;\n                            int hr = -1;\n                            try\n                            {\n                                hr = DwmSetWindowAttribute(slot.Hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));\n                            }\n                            catch { }\n\n                            if (hr != 0)\n                            {\n                                int rad = r.CornerPref == 3 ? 8 : 16;\n                                IntPtr rgn = CreateRoundRectRgn(0, 0, r.Width + 1, r.Height + 1, rad, rad);\n                                if (rgn != IntPtr.Zero)\n                                {\n                                    if (SetWindowRgn(slot.Hwnd, rgn, false) == 0)\n                                    {\n                                        DeleteObject(rgn);\n                                    }\n                                }\n                            }\n                        }\n\n                        if (slot.ThumbId != IntPtr.Zero)\n                        {\n                            DWM_THUMBNAIL_PROPERTIES props = new DWM_THUMBNAIL_PROPERTIES();\n                            props.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_VISIBLE | DWM_TNP_OPACITY;\n                            props.fSourceClientAreaOnly = false;\n                            props.fVisible = true;\n                            props.opacity = 255;\n                            props.rcSource = new RECT\n                            {\n                                Left = srcOffsetX + r.X,\n                                Top = srcOffsetY + r.Y,\n                                Right = srcOffsetX + r.X + r.Width,\n                                Bottom = srcOffsetY + r.Y + r.Height\n                            };\n                            props.rcDestination = new RECT\n                            {\n                                Left = 0,\n                                Top = 0,\n                                Right = r.Width,\n                                Bottom = r.Height\n                            };\n                            DwmUpdateThumbnailProperties(slot.ThumbId, ref props);\n                        }\n\n                        slot.LastX = screenX;\n                        slot.LastY = screenY;\n                        slot.LastW = r.Width;\n                        slot.LastH = r.Height;\n\n                        if (!slot.IsVisible)\n                        {\n                            SetWindowPos(slot.Hwnd, HWND_TOPMOST, screenX, screenY, r.Width, r.Height,\n                                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOSENDCHANGING);\n                            slot.IsVisible = true;\n                        }\n                    }\n                    else\n                    {\n                        if (slot.IsVisible)\n                        {\n                            ShowWindow(slot.Hwnd, SW_HIDE);\n                            slot.IsVisible = false;\n                        }\n                    }\n                }\n            }\n        }\n\n        static void ClearAllOverlayPopups()\n        {\n            lock (SyncLock)\n            {\n                DesiredOverlayRects.Clear();\n                foreach (var slot in PopupSlots)\n                {\n                    if (slot.ThumbId != IntPtr.Zero)\n                    {\n                        try { DwmUnregisterThumbnail(slot.ThumbId); } catch { }\n                        slot.ThumbId = IntPtr.Zero;\n                    }\n                    if (slot.Hwnd != IntPtr.Zero && IsWindow(slot.Hwnd))\n                    {\n                        ShowWindow(slot.Hwnd, SW_HIDE);\n                    }\n                    slot.IsVisible = false;\n                }\n            }\n        }\n\n        static void SendJson(string json)\n        {\n            lock (Console.Out)\n            {\n                Console.Out.WriteLine(json);\n                Console.Out.Flush();\n            }\n        }\n\n        static string EscapeJson(string s)\n        {\n            if (s == null) return \"\";\n            StringBuilder sb = new StringBuilder(s.Length + 8);\n            foreach (char c in s)\n            {\n                switch (c)\n                {\n                    case '\\\\': sb.Append(\"\\\\\\\\\"); break;\n                    case '\"': sb.Append(\"\\\\\\\"\"); break;\n                    case '\\n': sb.Append(\"\\\\n\"); break;\n                    case '\\r': sb.Append(\"\\\\r\"); break;\n                    case '\\t': sb.Append(\"\\\\t\"); break;\n                    default:\n                        if (c < 32) sb.AppendFormat(\"\\\\u{0:x4}\", (int)c);\n                        else sb.Append(c);\n                        break;\n                }\n            }\n            return sb.ToString();\n        }\n\n        static string GetJsonString(string json, string key)\n        {\n            string pattern = \"\\\"\" + key + \"\\\"\";\n            int idx = json.IndexOf(pattern, StringComparison.Ordinal);\n            if (idx < 0) return \"\";\n            idx = json.IndexOf(':', idx + pattern.Length);\n            if (idx < 0) return \"\";\n            idx++;\n            while (idx < json.Length && char.IsWhiteSpace(json[idx])) idx++;\n            if (idx >= json.Length) return \"\";\n            if (json[idx] == '\"')\n            {\n                idx++;\n                StringBuilder sb = new StringBuilder();\n                while (idx < json.Length)\n                {\n                    char c = json[idx++];\n                    if (c == '\\\\' && idx < json.Length)\n                    {\n                        char next = json[idx++];\n                        if (next == 'n') sb.Append('\\n');\n                        else if (next == 'r') sb.Append('\\r');\n                        else if (next == 't') sb.Append('\\t');\n                        else sb.Append(next);\n                    }\n                    else if (c == '\"') break;\n                    else sb.Append(c);\n                }\n                return sb.ToString();\n            }\n            else\n            {\n                int start = idx;\n                while (idx < json.Length && json[idx] != ',' && json[idx] != '}' && !char.IsWhiteSpace(json[idx])) idx++;\n                return json.Substring(start, idx - start);\n            }\n        }\n\n        static long GetJsonLong(string json, string key, long defaultVal = 0)\n        {\n            string val = GetJsonString(json, key);\n            long res;\n            if (long.TryParse(val, out res)) return res;\n            return defaultVal;\n        }\n\n        static bool GetJsonBool(string json, string key, bool defaultVal = false)\n        {\n            string val = GetJsonString(json, key).ToLowerInvariant();\n            if (val == \"true\" || val == \"1\") return true;\n            if (val == \"false\" || val == \"0\") return false;\n            return defaultVal;\n        }\n\n        static string GetWindowTitle(IntPtr hWnd)\n        {\n            int len = GetWindowTextLength(hWnd);\n            if (len <= 0) return \"\";\n            StringBuilder sb = new StringBuilder(len + 2);\n            GetWindowText(hWnd, sb, sb.Capacity);\n            return sb.ToString();\n        }\n\n        static string GetWindowClass(IntPtr hWnd)\n        {\n            StringBuilder sb = new StringBuilder(256);\n            GetClassName(hWnd, sb, sb.Capacity);\n            return sb.ToString();\n        }\n\n        static string GetProcessNameSafe(uint pid)\n        {\n            try\n            {\n                using (Process p = Process.GetProcessById((int)pid))\n                {\n                    return p.ProcessName;\n                }\n            }\n            catch\n            {\n                return \"Unknown\";\n            }\n        }\n\n        static bool IsWindowCloaked(IntPtr hWnd)\n        {\n            try\n            {\n                int cloaked = 0;\n                int hr = DwmGetWindowAttribute(hWnd, DWMWA_CLOAKED, out cloaked, sizeof(int));\n                return hr == 0 && cloaked != 0;\n            }\n            catch\n            {\n                return false;\n            }\n        }\n\n        // Read shortcuts on a separate STA thread. Never execute a shortcut or its arguments.\n        static void AddDesktopApp(Dictionary<string, string> apps, string file, string label)\n        {\n            if (String.IsNullOrWhiteSpace(file)) return;\n            file = Environment.ExpandEnvironmentVariables(file.Trim().Trim('\"'));\n            if (file.Length < 7 || !Char.IsLetter(file[0]) || file[1] != ':' || file[2] != '\\\\' ||\n                !file.EndsWith(\".exe\", StringComparison.OrdinalIgnoreCase)) return;\n            file = Path.GetFullPath(file);\n            string name = Path.GetFileNameWithoutExtension(file);\n            string lower = name.ToLowerInvariant();\n            if (lower == \"obsidian\" || lower == \"update\" || lower == \"setup\" ||\n                lower.StartsWith(\"unins\") || lower == \"msiexec\" || lower == \"rundll32\" ||\n                lower == \"applicationframehost\" || lower == \"wscript\" || lower == \"cscript\" ||\n                lower == \"cmd\" || lower == \"powershell\" || lower == \"mshta\" ||\n                apps.ContainsKey(file) || !File.Exists(file)) return;\n            apps.Add(file, String.IsNullOrWhiteSpace(label) ? name : label);\n        }\n\n        static void ReadStartMenu(Dictionary<string, string> apps, object shell, string folder)\n        {\n            if (String.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;\n            try\n            {\n                foreach (string link in Directory.GetFiles(folder, \"*.lnk\"))\n                {\n                    object shortcut = null;\n                    try\n                    {\n                        shortcut = shell.GetType().InvokeMember(\"CreateShortcut\",\n                            System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { link });\n                        string target = (string)shortcut.GetType().InvokeMember(\"TargetPath\",\n                            System.Reflection.BindingFlags.GetProperty, null, shortcut, null);\n                        string args = (string)shortcut.GetType().InvokeMember(\"Arguments\",\n                            System.Reflection.BindingFlags.GetProperty, null, shortcut, null);\n                        if (!String.IsNullOrWhiteSpace(args)) continue;\n                        AddDesktopApp(apps, target, Path.GetFileNameWithoutExtension(link));\n                    }\n                    catch (Exception) { /* Ignore individual inaccessible or broken links. */ }\n                    finally { if (shortcut != null) Marshal.ReleaseComObject(shortcut); }\n                }\n                foreach (string sub in Directory.GetDirectories(folder))\n                {\n                    if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) == 0)\n                        ReadStartMenu(apps, shell, sub);\n                }\n            }\n            catch (UnauthorizedAccessException) { }\n            catch (IOException) { }\n        }\n\n        static string InstalledAppsJson()\n        {\n            var apps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);\n            object shell = null;\n            try\n            {\n                shell = Activator.CreateInstance(Type.GetTypeFromProgID(\"WScript.Shell\"));\n                ReadStartMenu(apps, shell, Environment.GetFolderPath(Environment.SpecialFolder.Programs));\n                ReadStartMenu(apps, shell, Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms));\n            }\n            catch (Exception) { /* WSH may be disabled by the administrator. */ }\n            finally { if (shell != null) Marshal.ReleaseComObject(shell); }\n\n            foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })\n            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })\n            {\n                try\n                {\n                    using (var root = RegistryKey.OpenBaseKey(hive, view))\n                    using (var paths = root.OpenSubKey(@\"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\"))\n                    {\n                        if (paths == null) continue;\n                        foreach (string entry in paths.GetSubKeyNames())\n                        {\n                            try\n                            {\n                                using (var key = paths.OpenSubKey(entry))\n                                    if (key != null) AddDesktopApp(apps, key.GetValue(\"\") as string, null);\n                            }\n                            catch (Exception) { }\n                        }\n                    }\n                }\n                catch (Exception) { /* Continue with the other registry views. */ }\n            }\n\n            var result = new StringBuilder(\"[\");\n            foreach (var app in apps)\n            {\n                if (result.Length > 1) result.Append(',');\n                result.AppendFormat(\"{{\\\"label\\\":\\\"{0}\\\",\\\"path\\\":\\\"{1}\\\",\\\"processName\\\":\\\"{2}\\\"}}\",\n                    EscapeJson(app.Value), EscapeJson(app.Key), EscapeJson(Path.GetFileNameWithoutExtension(app.Key)));\n            }\n            return result.Append(']').ToString();\n        }\n\n\n        static void HandleCommand(string json)\n        {\n            string id = GetJsonString(json, \"id\");\n            string cmd = GetJsonString(json, \"cmd\");\n\n            try\n            {\n                if (cmd == \"find_obsidian\")\n                {\n                    long pid = GetJsonLong(json, \"pid\", 0);\n                    long ppid = GetJsonLong(json, \"ppid\", 0);\n                    string titleHint = GetJsonString(json, \"title\");\n                    IntPtr found = FindObsidianWindow((uint)pid, (uint)ppid, titleHint);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"hwnd\\\":\\\"{1}\\\"}}\", EscapeJson(id), found.ToInt64()));\n                }\n                else if (cmd == \"installed_apps\")\n                {\n                    Thread scan = new Thread(() =>\n                    {\n                        try\n                        {\n                            SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"apps\\\":{1}}}\",\n                                EscapeJson(id), InstalledAppsJson()));\n                        }\n                        catch (Exception)\n                        {\n                            SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":false}}\", EscapeJson(id)));\n                        }\n                    });\n                    scan.IsBackground = true;\n                    scan.SetApartmentState(ApartmentState.STA);\n                    scan.Start();\n                }\n                else if (cmd == \"window_path\")\n                {\n                    uint pid;\n                    GetWindowThreadProcessId(new IntPtr(GetJsonLong(json, \"hwnd\", 0)), out pid);\n                    string exe = \"\";\n                    try\n                    {\n                        using (Process process = Process.GetProcessById((int)pid))\n                            exe = process.MainModule.FileName;\n                    }\n                    catch { } // Elevated and packaged processes may deny access.\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"path\\\":\\\"{1}\\\"}}\", EscapeJson(id), EscapeJson(exe)));\n                }\n                else if (cmd == \"file_icon\")\n                {\n                    string file = GetJsonString(json, \"path\");\n                    string png = \"\";\n                    if (File.Exists(file))\n                    {\n                        using (var icon = System.Drawing.Icon.ExtractAssociatedIcon(file))\n                        using (var bitmap = icon.ToBitmap())\n                        using (var stream = new MemoryStream())\n                        {\n                            bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);\n                            png = Convert.ToBase64String(stream.ToArray());\n                        }\n                    }\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"png\\\":\\\"{1}\\\"}}\", EscapeJson(id), png));\n                }\n                else if (cmd == \"list_windows\")\n                {\n                    long obsidianHwndVal = GetJsonLong(json, \"obsidianHwnd\", 0);\n                    string listJson = ListWindowsJson(new IntPtr(obsidianHwndVal));\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"windows\\\":{1}}}\", EscapeJson(id), listJson));\n                }\n                else if (cmd == \"dock\")\n                {\n                    long hwndVal = GetJsonLong(json, \"hwnd\", 0);\n                    long obsVal = GetJsonLong(json, \"obsidianHwnd\", 0);\n                    string mode = GetJsonString(json, \"mode\");\n                    if (string.IsNullOrEmpty(mode)) mode = \"overlay\";\n                    bool borderless = GetJsonBool(json, \"borderless\", false);\n                    int opacity = (int)GetJsonLong(json, \"opacity\", 100);\n                    int x = (int)GetJsonLong(json, \"x\", 0);\n                    int y = (int)GetJsonLong(json, \"y\", 0);\n                    int w = (int)GetJsonLong(json, \"width\", 400);\n                    int h = (int)GetJsonLong(json, \"height\", 300);\n\n                    bool ok = DockWindow(new IntPtr(hwndVal), new IntPtr(obsVal), mode, borderless, opacity, x, y, w, h);\n                    string title = GetWindowTitle(new IntPtr(hwndVal));\n                    uint pid;\n                    GetWindowThreadProcessId(new IntPtr(hwndVal), out pid);\n                    string proc = GetProcessNameSafe(pid);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":{1},\\\"hwnd\\\":\\\"{2}\\\",\\\"title\\\":\\\"{3}\\\",\\\"processName\\\":\\\"{4}\\\"}}\",\n                        EscapeJson(id), ok ? \"true\" : \"false\", hwndVal, EscapeJson(title), EscapeJson(proc)));\n                }\n                else if (cmd == \"update_rect\")\n                {\n                    long hwndVal = GetJsonLong(json, \"hwnd\", 0);\n                    int x = (int)GetJsonLong(json, \"x\", 0);\n                    int y = (int)GetJsonLong(json, \"y\", 0);\n                    int w = (int)GetJsonLong(json, \"width\", 0);\n                    int h = (int)GetJsonLong(json, \"height\", 0);\n                    bool visible = GetJsonBool(json, \"visible\", true);\n                    bool clearMinimized = GetJsonBool(json, \"restore\", false);\n                    UpdateDockedRect(hwndVal, x, y, w, h, visible, clearMinimized);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"sync_overlays\")\n                {\n                    long obsVal = GetJsonLong(json, \"obsidianHwnd\", 0);\n                    bool interactive = GetJsonBool(json, \"interactive\", false);\n                    string rectsRaw = GetJsonString(json, \"rects\");\n                    SyncOverlays(new IntPtr(obsVal), interactive, rectsRaw);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"restore_window\")\n                {\n                    long hwndVal = GetJsonLong(json, \"hwnd\", 0);\n                    RestoreMinimizedDockedWindow(hwndVal);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"set_style\")\n                {\n                    long hwndVal = GetJsonLong(json, \"hwnd\", 0);\n                    string mode = GetJsonString(json, \"mode\");\n                    bool borderless = GetJsonBool(json, \"borderless\", false);\n                    int opacity = (int)GetJsonLong(json, \"opacity\", 100);\n                    UpdateDockedStyle(hwndVal, mode, borderless, opacity);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"undock\")\n                {\n                    long hwndVal = GetJsonLong(json, \"hwnd\", 0);\n                    UndockWindow(hwndVal);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"undock_all\")\n                {\n                    ClearAllOverlayPopups();\n                    UndockAll();\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"pick_window\")\n                {\n                    long obsVal = GetJsonLong(json, \"obsidianHwnd\", 0);\n                    Thread pickThread = new Thread(() => RunPickWindow(id, new IntPtr(obsVal)));\n                    pickThread.IsBackground = true;\n                    pickThread.Start();\n                }\n                else if (cmd == \"cancel_pick\")\n                {\n                    IsPicking = false;\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"drag_options\")\n                {\n                    lock (SyncLock) AllowDragOut = GetJsonBool(json, \"enabled\", true);\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else if (cmd == \"begin_drag_out\")\n                {\n                    bool started = false;\n                    lock (SyncLock)\n                    {\n                        DockedWindowState st;\n                        POINT cursor;\n                        if (AllowDragOut && !IsPicking && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0 &&\n                            DockedWindows.TryGetValue(GetJsonLong(json, \"hwnd\", 0), out st) &&\n                            st.Visible && !st.MinimizedByUser && GetCursorPos(out cursor))\n                        {\n                            Drag = new WindowDrag { Hwnd = st.Hwnd, Source = st, Start = cursor, Grip = true,\n                                GripHeight = (int)GetJsonLong(json, \"gripHeight\", 0) };\n                            WasDown = true;\n                            started = true;\n                        }\n                    }\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":{1}}}\", EscapeJson(id), started ? \"true\" : \"false\"));\n                }\n                else if (cmd == \"set_drag_zone\")\n                {\n                    string viewId = GetJsonString(json, \"viewId\");\n                    if (string.IsNullOrEmpty(viewId)) viewId = \"default\";\n                    bool enabled = GetJsonBool(json, \"enabled\", false);\n                    lock (SyncLock)\n                    {\n                        if (!enabled)\n                        {\n                            DragZones.Remove(viewId);\n                        }\n                        else\n                        {\n                            DragZones[viewId] = new DragZoneInfo\n                            {\n                                ViewId = viewId,\n                                ObsidianHwnd = new IntPtr(GetJsonLong(json, \"obsidianHwnd\", 0)),\n                                RelX = (int)GetJsonLong(json, \"x\", 0),\n                                RelY = (int)GetJsonLong(json, \"y\", 0),\n                                Width = (int)GetJsonLong(json, \"width\", 0),\n                                Height = (int)GetJsonLong(json, \"height\", 0)\n                            };\n                        }\n                    }\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true}}\", EscapeJson(id)));\n                }\n                else\n                {\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":false,\\\"error\\\":\\\"Unknown cmd\\\"}}\", EscapeJson(id)));\n                }\n            }\n            catch (Exception ex)\n            {\n                SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":false,\\\"error\\\":\\\"{1}\\\"}}\", EscapeJson(id), EscapeJson(ex.Message)));\n            }\n        }\n\n        // Format of rectsRaw: \"x,y,w,h,cornerPref;x,y,w,h,cornerPref\"\n        static void SyncOverlays(IntPtr obsHwnd, bool interactive, string rectsRaw)\n        {\n            lock (SyncLock)\n            {\n                if (obsHwnd != IntPtr.Zero)\n                {\n                    OverlayObsidianHwnd = obsHwnd;\n                }\n\n                DesiredOverlayRects.Clear();\n                if (!string.IsNullOrEmpty(rectsRaw))\n                {\n                    string[] items = rectsRaw.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries);\n                    for (int i = 0; i < items.Length && DesiredOverlayRects.Count < 4; i++)\n                    {\n                        string[] parts = items[i].Split(',');\n                        if (parts.Length >= 5)\n                        {\n                            int rx, ry, rw, rh, cp;\n                            if (int.TryParse(parts[0], out rx) &&\n                                int.TryParse(parts[1], out ry) &&\n                                int.TryParse(parts[2], out rw) &&\n                                int.TryParse(parts[3], out rh) &&\n                                int.TryParse(parts[4], out cp))\n                            {\n                                if (rw > 4 && rh > 4)\n                                {\n                                    DesiredOverlayRects.Add(new OverlayRectInfo\n                                    {\n                                        X = rx,\n                                        Y = ry,\n                                        Width = rw,\n                                        Height = rh,\n                                        CornerPref = cp\n                                    });\n                                }\n                            }\n                        }\n                    }\n                }\n\n                foreach (var kv in DockedWindows)\n                {\n                    var st = kv.Value;\n                    if (st.InputPassthrough != interactive)\n                    {\n                        st.InputPassthrough = interactive;\n                        ApplyExtendedStyle(st);\n                    }\n                }\n            }\n\n            RequestOverlayUiSync();\n        }\n\n        static void ApplyExtendedStyle(DockedWindowState state)\n        {\n            IntPtr hWnd = state.Hwnd;\n            if (!IsWindow(hWnd)) return;\n\n            int exStyle = state.OriginalExStyle;\n            if (state.Opacity < 100 || state.InputPassthrough)\n            {\n                exStyle |= WS_EX_LAYERED;\n                if (state.InputPassthrough)\n                {\n                    exStyle |= WS_EX_TRANSPARENT;\n                }\n                else\n                {\n                    exStyle &= ~WS_EX_TRANSPARENT;\n                }\n                SetWindowLong32(hWnd, GWL_EXSTYLE, exStyle);\n                byte alpha = (byte)Math.Max(50, Math.Min(255, (state.Opacity * 255) / 100));\n                SetLayeredWindowAttributes(hWnd, 0, alpha, LWA_ALPHA);\n            }\n            else\n            {\n                exStyle &= ~WS_EX_TRANSPARENT;\n                SetWindowLong32(hWnd, GWL_EXSTYLE, exStyle);\n                if ((exStyle & WS_EX_LAYERED) != 0)\n                {\n                    SetLayeredWindowAttributes(hWnd, 0, 255, LWA_ALPHA);\n                }\n            }\n        }\n\n        static IntPtr FindObsidianWindow(uint targetPid, uint targetPpid, string titleHint)\n        {\n            IntPtr exactMatch = IntPtr.Zero;\n            IntPtr pidMatch = IntPtr.Zero;\n            IntPtr fallbackMatch = IntPtr.Zero;\n\n            EnumWindows((hWnd, lParam) =>\n            {\n                if (!IsWindowVisible(hWnd)) return true;\n                string title = GetWindowTitle(hWnd);\n                if (string.IsNullOrEmpty(title)) return true;\n                string cls = GetWindowClass(hWnd);\n                if (cls != \"Chrome_WidgetWin_1\") return true;\n\n                uint pid;\n                GetWindowThreadProcessId(hWnd, out pid);\n\n                if (!string.IsNullOrEmpty(titleHint) && title.Equals(titleHint, StringComparison.OrdinalIgnoreCase))\n                {\n                    exactMatch = hWnd;\n                    return false;\n                }\n                if ((targetPpid != 0 && pid == targetPpid) || (targetPid != 0 && pid == targetPid))\n                {\n                    pidMatch = hWnd;\n                }\n                if (!string.IsNullOrEmpty(titleHint) && title.IndexOf(titleHint, StringComparison.OrdinalIgnoreCase) >= 0)\n                {\n                    if (exactMatch == IntPtr.Zero) exactMatch = hWnd;\n                }\n                if (title.IndexOf(\"Obsidian\", StringComparison.OrdinalIgnoreCase) >= 0)\n                {\n                    fallbackMatch = hWnd;\n                }\n                return true;\n            }, IntPtr.Zero);\n\n            if (exactMatch != IntPtr.Zero) return exactMatch;\n            if (pidMatch != IntPtr.Zero) return pidMatch;\n            return fallbackMatch;\n        }\n\n        class WinCandidate\n        {\n            public long Hwnd;\n            public string Title;\n            public string ProcessName;\n            public uint Pid;\n            public string ClassName;\n            public int Width;\n            public int Height;\n            public long Area;\n        }\n\n        static bool IsSingleMainWindowProcess(string procName)\n        {\n            if (string.IsNullOrEmpty(procName)) return false;\n            string p = procName.ToLowerInvariant();\n            return p.Contains(\"weixin\") || p.Contains(\"wechat\") || p.Contains(\"flclash\") || p.Contains(\"chatgpt\") || p == \"qq\" || p == \"tim\";\n        }\n\n        static string ListWindowsJson(IntPtr obsidianHwnd)\n        {\n            uint obsidianPid = 0;\n            if (obsidianHwnd != IntPtr.Zero)\n            {\n                GetWindowThreadProcessId(obsidianHwnd, out obsidianPid);\n            }\n            uint selfPid = (uint)Process.GetCurrentProcess().Id;\n\n            HashSet<uint> dockedSinglePids = new HashSet<uint>();\n            HashSet<long> dockedHwnds = new HashSet<long>();\n            lock (SyncLock)\n            {\n                foreach (var kv in DockedWindows)\n                {\n                    dockedHwnds.Add(kv.Key);\n                    if (kv.Value.ProcessId != 0)\n                    {\n                        string dProc = GetProcessNameSafe(kv.Value.ProcessId);\n                        if (IsSingleMainWindowProcess(dProc))\n                        {\n                            dockedSinglePids.Add(kv.Value.ProcessId);\n                        }\n                    }\n                }\n            }\n\n            Dictionary<string, WinCandidate> bestByGroup = new Dictionary<string, WinCandidate>();\n\n            EnumWindows((hWnd, lParam) =>\n            {\n                if (hWnd == obsidianHwnd) return true;\n                if (!IsWindowVisible(hWnd)) return true;\n                if (IsWindowCloaked(hWnd)) return true;\n                if (dockedHwnds.Contains(hWnd.ToInt64())) return true;\n\n                uint pid;\n                GetWindowThreadProcessId(hWnd, out pid);\n                if (pid == selfPid || (obsidianPid != 0 && pid == obsidianPid)) return true;\n                if (dockedSinglePids.Contains(pid)) return true;\n\n                int exStyle = GetWindowLong32(hWnd, GWL_EXSTYLE);\n                if ((exStyle & WS_EX_TOOLWINDOW) != 0 && (exStyle & WS_EX_APPWINDOW) == 0)\n                    return true;\n                if ((exStyle & WS_EX_NOACTIVATE) != 0 || (exStyle & WS_EX_TRANSPARENT) != 0)\n                    return true;\n\n                IntPtr owner = GetWindow(hWnd, 4); // GW_OWNER = 4\n                if (owner != IntPtr.Zero && (exStyle & WS_EX_APPWINDOW) == 0)\n                    return true;\n\n                string title = GetWindowTitle(hWnd);\n                if (string.IsNullOrWhiteSpace(title)) return true;\n\n                string cls = GetWindowClass(hWnd);\n                if (cls == \"Progman\" || cls == \"WorkerW\" || cls == \"Shell_TrayWnd\" ||\n                    cls == \"Windows.UI.Core.CoreWindow\" ||\n                    cls.IndexOf(\"Shadow\", StringComparison.OrdinalIgnoreCase) >= 0 ||\n                    cls.IndexOf(\"ToolTip\", StringComparison.OrdinalIgnoreCase) >= 0)\n                    return true;\n\n                RECT r;\n                GetWindowRect(hWnd, out r);\n                int w = r.Right - r.Left;\n                int h = r.Bottom - r.Top;\n\n                if (!IsIconic(hWnd) && (w < 240 || h < 180))\n                    return true;\n\n                string procName = GetProcessNameSafe(pid);\n                long area = (long)Math.Max(1, w) * Math.Max(1, h);\n\n                string groupKey = IsSingleMainWindowProcess(procName)\n                    ? (\"pid:\" + pid.ToString())\n                    : (\"hwnd:\" + hWnd.ToInt64().ToString());\n\n                WinCandidate existing;\n                if (!bestByGroup.TryGetValue(groupKey, out existing) || area > existing.Area)\n                {\n                    bestByGroup[groupKey] = new WinCandidate\n                    {\n                        Hwnd = hWnd.ToInt64(),\n                        Title = title,\n                        ProcessName = procName,\n                        Pid = pid,\n                        ClassName = cls,\n                        Width = w,\n                        Height = h,\n                        Area = area\n                    };\n                }\n                return true;\n            }, IntPtr.Zero);\n\n            List<WinCandidate> candidates = new List<WinCandidate>(bestByGroup.Values);\n            candidates.Sort((a, b) => b.Area.CompareTo(a.Area));\n\n            StringBuilder sb = new StringBuilder();\n            sb.Append(\"[\");\n            for (int i = 0; i < candidates.Count; i++)\n            {\n                var c = candidates[i];\n                if (i > 0) sb.Append(\",\");\n                sb.AppendFormat(\"{{\\\"hwnd\\\":\\\"{0}\\\",\\\"title\\\":\\\"{1}\\\",\\\"processName\\\":\\\"{2}\\\",\\\"pid\\\":{3},\\\"className\\\":\\\"{4}\\\",\\\"width\\\":{5},\\\"height\\\":{6}}}\",\n                    c.Hwnd, EscapeJson(c.Title), EscapeJson(c.ProcessName), c.Pid, EscapeJson(c.ClassName), c.Width, c.Height);\n            }\n            sb.Append(\"]\");\n            return sb.ToString();\n        }\n\n        static bool DockWindow(IntPtr targetHwnd, IntPtr obsidianHwnd, string mode, bool borderless, int opacity, int x, int y, int w, int h)\n        {\n            if (!IsWindow(targetHwnd) || !IsWindow(obsidianHwnd)) return false;\n\n            SetWindowRgn(targetHwnd, IntPtr.Zero, true);\n\n            uint targetPid;\n            GetWindowThreadProcessId(targetHwnd, out targetPid);\n\n            lock (SyncLock)\n            {\n                OverlayObsidianHwnd = obsidianHwnd;\n                long key = targetHwnd.ToInt64();\n                DockedWindowState state;\n                if (!DockedWindows.TryGetValue(key, out state))\n                {\n                    WINDOWPLACEMENT placement = new WINDOWPLACEMENT();\n                    placement.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));\n                    if (!GetWindowPlacement(targetHwnd, ref placement)) placement.length = 0;\n                    if (IsIconic(targetHwnd))\n                    {\n                        ShowWindow(targetHwnd, SW_RESTORE);\n                        Thread.Sleep(50);\n                    }\n                    bool zoomed = IsZoomed(targetHwnd);\n                    if (zoomed)\n                    {\n                        ShowWindow(targetHwnd, SW_RESTORE);\n                        Thread.Sleep(50);\n                    }\n\n                    RECT rect;\n                    GetWindowRect(targetHwnd, out rect);\n\n                    state = new DockedWindowState\n                    {\n                        Hwnd = targetHwnd,\n                        ObsidianHwnd = obsidianHwnd,\n                        ProcessId = targetPid,\n                        OriginalParent = GetParent(targetHwnd),\n                        OriginalOwner = GetWindowLongPtr(targetHwnd, GWLP_HWNDPARENT),\n                        OriginalStyle = GetWindowLong32(targetHwnd, GWL_STYLE),\n                        OriginalExStyle = GetWindowLong32(targetHwnd, GWL_EXSTYLE),\n                        OriginalRect = rect,\n                        WasMaximized = zoomed,\n                        Placement = placement,\n                        Mode = mode,\n                        Borderless = borderless,\n                        Opacity = Math.Max(20, Math.Min(100, opacity)),\n                        RelX = x,\n                        RelY = y,\n                        Width = Math.Max(100, w),\n                        Height = Math.Max(100, h),\n                        Visible = true,\n                        MinimizedByUser = false,\n                        InputPassthrough = false\n                    };\n                    DockedWindows[key] = state;\n                }\n                else\n                {\n                    state.ObsidianHwnd = obsidianHwnd;\n                    state.ProcessId = targetPid;\n                    state.Mode = mode;\n                    state.Borderless = borderless;\n                    state.Opacity = Math.Max(20, Math.Min(100, opacity));\n                    state.RelX = x;\n                    state.RelY = y;\n                    state.Width = Math.Max(100, w);\n                    state.Height = Math.Max(100, h);\n                    state.Visible = true;\n                    state.MinimizedByUser = false;\n                    state.InputPassthrough = false;\n                }\n\n                ApplyDockStyle(state);\n                ApplyWindowPosition(state, true);\n            }\n            return true;\n        }\n\n        static void ApplyDockStyle(DockedWindowState state)\n        {\n            IntPtr hWnd = state.Hwnd;\n            if (!IsWindow(hWnd)) return;\n\n            if (IsIconic(hWnd))\n            {\n                ShowWindow(hWnd, SW_RESTORE);\n            }\n\n            SetWindowRgn(hWnd, IntPtr.Zero, false);\n\n            int style = state.OriginalStyle;\n            if (state.Borderless)\n            {\n                style &= ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER);\n            }\n\n            if (state.Mode == \"child\")\n            {\n                SetWindowLongPtr(hWnd, GWLP_HWNDPARENT, IntPtr.Zero);\n                style &= ~WS_POPUP;\n                style |= WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;\n                SetWindowLong32(hWnd, GWL_STYLE, style);\n                SetParent(hWnd, state.ObsidianHwnd);\n\n                uint targetTid, obsTid, dummy1, dummy2;\n                targetTid = GetWindowThreadProcessId(hWnd, out dummy1);\n                obsTid = GetWindowThreadProcessId(state.ObsidianHwnd, out dummy2);\n                if (targetTid != 0 && obsTid != 0 && targetTid != obsTid)\n                {\n                    AttachThreadInput(targetTid, obsTid, true);\n                }\n            }\n            else\n            {\n                if (GetParent(hWnd) == state.ObsidianHwnd)\n                {\n                    SetParent(hWnd, IntPtr.Zero);\n                }\n                style &= ~WS_CHILD;\n                SetWindowLong32(hWnd, GWL_STYLE, style);\n                SetWindowLongPtr(hWnd, GWLP_HWNDPARENT, state.ObsidianHwnd);\n            }\n\n            ApplyExtendedStyle(state);\n\n            SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0,\n                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);\n        }\n\n        static void ApplyWindowPosition(DockedWindowState state, bool forceFrameChanged)\n        {\n            if (!IsWindow(state.Hwnd) || !IsWindow(state.ObsidianHwnd)) return;\n\n            if (Drag != null && Drag.Source == state && state.Visible) return;\n            bool obsMinimized = IsIconic(state.ObsidianHwnd);\n            if (!state.Visible || state.MinimizedByUser || obsMinimized || state.Width <= 20 || state.Height <= 20)\n            {\n                ShowWindow(state.Hwnd, SW_HIDE);\n                return;\n            }\n\n            if (IsIconic(state.Hwnd))\n            {\n                ShowWindow(state.Hwnd, SW_RESTORE);\n            }\n\n            int targetX = state.RelX;\n            int targetY = state.RelY;\n\n            if (state.Mode != \"child\")\n            {\n                SetWindowLongPtr(state.Hwnd, GWLP_HWNDPARENT, state.ObsidianHwnd);\n                POINT pt = new POINT { X = 0, Y = 0 };\n                ClientToScreen(state.ObsidianHwnd, ref pt);\n                targetX += pt.X;\n                targetY += pt.Y;\n            }\n\n            uint flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;\n            if (forceFrameChanged) flags |= SWP_FRAMECHANGED;\n\n            SetWindowPos(state.Hwnd, HWND_TOP, targetX, targetY, state.Width, state.Height, flags);\n            MoveWindow(state.Hwnd, targetX, targetY, state.Width, state.Height, true);\n        }\n\n        static void UpdateDockedRect(long hwndVal, int x, int y, int w, int h, bool visible, bool clearMinimized)\n        {\n            lock (SyncLock)\n            {\n                DockedWindowState state;\n                if (DockedWindows.TryGetValue(hwndVal, out state))\n                {\n                    state.RelX = x;\n                    state.RelY = y;\n                    state.Width = w;\n                    state.Height = h;\n                    state.Visible = visible;\n                    if (clearMinimized) state.MinimizedByUser = false;\n                    ApplyWindowPosition(state, false);\n                }\n            }\n        }\n\n        static void RestoreMinimizedDockedWindow(long hwndVal)\n        {\n            lock (SyncLock)\n            {\n                DockedWindowState state;\n                if (DockedWindows.TryGetValue(hwndVal, out state))\n                {\n                    state.MinimizedByUser = false;\n                    state.Visible = true;\n                    if (IsIconic(state.Hwnd))\n                    {\n                        ShowWindow(state.Hwnd, SW_RESTORE);\n                    }\n                    ApplyDockStyle(state);\n                    ApplyWindowPosition(state, true);\n                }\n            }\n        }\n\n        static void UpdateDockedStyle(long hwndVal, string mode, bool borderless, int opacity)\n        {\n            lock (SyncLock)\n            {\n                DockedWindowState state;\n                if (DockedWindows.TryGetValue(hwndVal, out state))\n                {\n                    if (!string.IsNullOrEmpty(mode)) state.Mode = mode;\n                    state.Borderless = borderless;\n                    if (opacity > 0) state.Opacity = Math.Max(20, Math.Min(100, opacity));\n                    ApplyDockStyle(state);\n                    ApplyWindowPosition(state, true);\n                }\n            }\n        }\n\n        static void UndockWindow(long hwndVal)\n        {\n            lock (SyncLock)\n            {\n                DockedWindowState state;\n                if (DockedWindows.TryGetValue(hwndVal, out state))\n                {\n                    DockedWindows.Remove(hwndVal);\n                    RestoreWindowState(state);\n                }\n            }\n        }\n\n        static void UndockAll()\n        {\n            lock (SyncLock)\n            {\n                foreach (var kv in DockedWindows)\n                {\n                    RestoreWindowState(kv.Value);\n                }\n                DockedWindows.Clear();\n            }\n        }\n\n        static void RestoreWindowState(DockedWindowState state)\n        {\n            IntPtr hWnd = state.Hwnd;\n            if (!IsWindow(hWnd)) return;\n\n            try\n            {\n                uint targetTid, obsTid, d1, d2;\n                targetTid = GetWindowThreadProcessId(hWnd, out d1);\n                obsTid = GetWindowThreadProcessId(state.ObsidianHwnd, out d2);\n                if (targetTid != 0 && obsTid != 0 && targetTid != obsTid)\n                {\n                    AttachThreadInput(targetTid, obsTid, false);\n                }\n            }\n            catch { }\n\n            SetWindowRgn(hWnd, IntPtr.Zero, false);\n\n            if (IsIconic(hWnd))\n            {\n                ShowWindow(hWnd, SW_RESTORE);\n            }\n\n            SetParent(hWnd, state.OriginalParent);\n            SetWindowLongPtr(hWnd, GWLP_HWNDPARENT, state.OriginalOwner);\n            SetWindowLong32(hWnd, GWL_STYLE, state.OriginalStyle);\n            int origEx = state.OriginalExStyle & ~WS_EX_TRANSPARENT;\n            SetWindowLong32(hWnd, GWL_EXSTYLE, origEx);\n            if ((origEx & WS_EX_LAYERED) != 0)\n            {\n                SetLayeredWindowAttributes(hWnd, 0, 255, LWA_ALPHA);\n            }\n\n            if (state.Placement.length != 0)\n            {\n                SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0,\n                    SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);\n                if (SetWindowPlacement(hWnd, ref state.Placement)) return;\n            }\n\n            int w = Math.Max(300, state.OriginalRect.Right - state.OriginalRect.Left);\n            int h = Math.Max(200, state.OriginalRect.Bottom - state.OriginalRect.Top);\n\n            SetWindowPos(hWnd, IntPtr.Zero, state.OriginalRect.Left, state.OriginalRect.Top, w, h,\n                SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);\n            ShowWindow(hWnd, state.WasMaximized ? 3 : SW_SHOWNORMAL);\n        }\n\n        static void RunPickWindow(string reqId, IntPtr obsidianHwnd)\n        {\n            IsPicking = true;\n            while (IsPicking && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)\n            {\n                Thread.Sleep(20);\n            }\n\n            IntPtr lastHover = IntPtr.Zero;\n            while (IsPicking && IsRunning)\n            {\n                if ((GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0)\n                {\n                    IsPicking = false;\n                    SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":false,\\\"cancelled\\\":true}}\", EscapeJson(reqId)));\n                    return;\n                }\n\n                POINT pt;\n                if (GetCursorPos(out pt))\n                {\n                    IntPtr hWnd = WindowFromPoint(pt);\n                    IntPtr root = GetAncestor(hWnd, GA_ROOT);\n                    if (root != IntPtr.Zero && root != lastHover)\n                    {\n                        lastHover = root;\n                        string hoverTitle = GetWindowTitle(root);\n                        uint hoverPid;\n                        GetWindowThreadProcessId(root, out hoverPid);\n                        string hoverProc = GetProcessNameSafe(hoverPid);\n                        SendJson(string.Format(\"{{\\\"event\\\":\\\"pick_hover\\\",\\\"hwnd\\\":\\\"{0}\\\",\\\"title\\\":\\\"{1}\\\",\\\"processName\\\":\\\"{2}\\\"}}\",\n                            root.ToInt64(), EscapeJson(hoverTitle), EscapeJson(hoverProc)));\n                    }\n\n                    if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)\n                    {\n                        IsPicking = false;\n                        if (root != IntPtr.Zero && root != obsidianHwnd)\n                        {\n                            string title = GetWindowTitle(root);\n                            uint pid;\n                            GetWindowThreadProcessId(root, out pid);\n                            string proc = GetProcessNameSafe(pid);\n                            SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":true,\\\"hwnd\\\":\\\"{1}\\\",\\\"title\\\":\\\"{2}\\\",\\\"processName\\\":\\\"{3}\\\"}}\",\n                                EscapeJson(reqId), root.ToInt64(), EscapeJson(title), EscapeJson(proc)));\n                        }\n                        else\n                        {\n                            SendJson(string.Format(\"{{\\\"id\\\":\\\"{0}\\\",\\\"ok\\\":false,\\\"cancelled\\\":true,\\\"reason\\\":\\\"Clicked Obsidian itself\\\"}}\", EscapeJson(reqId)));\n                        }\n                        return;\n                    }\n                }\n                Thread.Sleep(25);\n            }\n        }\n\n        [DllImport(\"user32.dll\")]\n        static extern bool SetProcessDpiAwarenessContext(IntPtr context);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr MonitorFromPoint(POINT point, uint flags);\n\n        [StructLayout(LayoutKind.Sequential)]\n        struct MonitorInfo\n        {\n            public int size;\n            public RECT bounds, work;\n            public uint flags;\n        }\n\n        [DllImport(\"user32.dll\", CharSet = CharSet.Unicode)]\n        static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);\n\n        [DllImport(\"user32.dll\")]\n        static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam,\n            IntPtr lParam, uint flags, uint timeout, out IntPtr result);\n\n        static bool IsCaption(IntPtr hwnd, POINT p)\n        {\n            IntPtr result;\n            int packed = (p.X & 0xffff) | (p.Y << 16);\n            return SendMessageTimeout(hwnd, WM_NCHITTEST, IntPtr.Zero, new IntPtr(packed),\n                2, 35, out result) != IntPtr.Zero && result.ToInt64() == 2; // HTCAPTION\n        }\n\n        class WindowDrag\n        {\n            public IntPtr Hwnd;\n            public POINT Start;\n            public RECT Initial;\n            public DockedWindowState Source;\n            public bool Grip, Moved, Maximized, Ready;\n            public int GripHeight;\n            public string Hover;\n        }\n\n        static WindowDrag Drag;\n        static bool WasDown;\n        static bool AllowDragOut = true;\n\n        static bool Contains(RECT r, POINT p)\n        {\n            return p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;\n        }\n\n        static RECT PaneBounds(IntPtr host, int x, int y, int w, int h)\n        {\n            POINT origin = new POINT();\n            ClientToScreen(host, ref origin);\n            return new RECT { Left = origin.X + x, Top = origin.Y + y,\n                Right = origin.X + x + w, Bottom = origin.Y + y + h };\n        }\n\n        static string DropZone(POINT pt)\n        {\n            foreach (var zone in DragZones.Values)\n            {\n                IntPtr host = zone.ObsidianHwnd;\n                if (!IsWindowVisible(host) || IsIconic(host) || IsWindowCloaked(host)) continue;\n                if (Contains(PaneBounds(host, zone.RelX, zone.RelY, zone.Width, zone.Height), pt))\n                    return zone.ViewId;\n            }\n            return null;\n        }\n\n        static RECT DropBounds(RECT original, RECT work, POINT p)\n        {\n            int width = Math.Min(Math.Max(1, original.Right - original.Left), work.Right - work.Left);\n            int height = Math.Min(Math.Max(1, original.Bottom - original.Top), work.Bottom - work.Top);\n            int left = Math.Max(work.Left, Math.Min(p.X - width / 2, work.Right - width));\n            int top = Math.Max(work.Top, Math.Min(p.Y - 16, work.Bottom - height));\n            return new RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };\n        }\n\n        static void ReleaseAt(DockedWindowState st, POINT p)\n        {\n            DockedWindows.Remove(st.Hwnd.ToInt64());\n            RestoreWindowState(st);\n            // A deliberate drop requests a visible, normal window at the destination.\n            // An ordinary undock still restores the original WINDOWPLACEMENT.\n            if (IsIconic(st.Hwnd) || IsZoomed(st.Hwnd)) ShowWindow(st.Hwnd, SW_RESTORE);\n            MonitorInfo info = new MonitorInfo { size = Marshal.SizeOf(typeof(MonitorInfo)) };\n            if (GetMonitorInfo(MonitorFromPoint(p, 2), ref info))\n            {\n                RECT r = DropBounds(st.OriginalRect, info.work, p);\n                SetWindowPos(st.Hwnd, HWND_TOP, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,\n                    SWP_SHOWWINDOW | SWP_NOOWNERZORDER);\n            }\n            SendJson(string.Format(\"{{\\\"event\\\":\\\"drag_released\\\",\\\"hwnd\\\":\\\"{0}\\\"}}\", st.Hwnd.ToInt64()));\n        }\n\n        static void SetHover(WindowDrag drag, string view)\n        {\n            if (drag.Hover == view) return;\n            drag.Hover = view;\n            SendJson(string.Format(\"{{\\\"event\\\":\\\"drag_hover\\\",\\\"viewId\\\":\\\"{0}\\\",\\\"inside\\\":{1},\\\"hwnd\\\":\\\"{2}\\\",\\\"title\\\":\\\"{3}\\\"}}\",\n                EscapeJson(view ?? \"\"), view != null ? \"true\" : \"false\", drag.Hwnd.ToInt64(),\n                EscapeJson(view == null ? \"\" : GetWindowTitle(drag.Hwnd))));\n        }\n\n        static void SetReady(WindowDrag drag, bool ready)\n        {\n            if (drag.Ready == ready) return;\n            drag.Ready = ready;\n            SendJson(string.Format(\"{{\\\"event\\\":\\\"drag_out_ready\\\",\\\"hwnd\\\":\\\"{0}\\\",\\\"ready\\\":{1}}}\",\n                drag.Hwnd.ToInt64(), ready ? \"true\" : \"false\"));\n        }\n\n        static void BeginDrag(POINT p)\n        {\n            IntPtr hit = WindowFromPoint(p);\n            IntPtr root = GetAncestor(hit, GA_ROOT);\n            if (root == IntPtr.Zero) return;\n            if (AllowDragOut)\n            {\n                foreach (var st in DockedWindows.Values)\n                {\n                    if (!st.Visible || st.MinimizedByUser || st.Borderless || !IsWindowVisible(st.Hwnd)) continue;\n                    if (root != st.Hwnd && hit != st.Hwnd && !IsChild(st.Hwnd, hit)) continue;\n                    RECT rect;\n                    if (!GetWindowRect(st.Hwnd, out rect) || !Contains(rect, p) || !IsCaption(st.Hwnd, p)) continue;\n                    Drag = new WindowDrag { Hwnd = st.Hwnd, Source = st, Initial = rect, Start = p };\n                    return;\n                }\n            }\n            if (DragZones.Count == 0 || DockedWindows.ContainsKey(root.ToInt64())) return;\n            // Ignore desktop icons, taskbar and background windows when a different app moves.\n            if (root != GetForegroundWindow() && !IsCaption(root, p)) return;\n            foreach (var zone in DragZones.Values) if (root == zone.ObsidianHwnd) return;\n            RECT initial;\n            if (!GetWindowRect(root, out initial) || String.IsNullOrWhiteSpace(GetWindowTitle(root))) return;\n            Drag = new WindowDrag { Hwnd = root, Initial = initial, Start = p, Maximized = IsZoomed(root) };\n        }\n\n        [DllImport(\"user32.dll\")]\n        static extern bool IsChild(IntPtr parent, IntPtr child);\n\n        static bool CurrentSource(WindowDrag drag)\n        {\n            DockedWindowState st;\n            uint pid;\n            return DockedWindows.TryGetValue(drag.Hwnd.ToInt64(), out st) && st == drag.Source &&\n                GetWindowThreadProcessId(st.Hwnd, out pid) != 0 && pid == st.ProcessId;\n        }\n\n        // Sampled under SyncLock. Recheck the actual release point, never trust the last hover.\n        static void TrackDrag(bool down, bool escape, POINT p)\n        {\n            bool pressed = down && !WasDown;\n            WasDown = down;\n            if (pressed && Drag == null && !IsPicking && !escape) BeginDrag(p);\n            WindowDrag drag = Drag;\n            if (drag == null) return;\n            bool cancel = escape || IsPicking || !IsWindow(drag.Hwnd);\n            bool travelled = Math.Abs(p.X - drag.Start.X) >= 8 || Math.Abs(p.Y - drag.Start.Y) >= 8;\n            if (drag.Source != null)\n            {\n                var st = drag.Source;\n                bool valid = CurrentSource(drag);\n                cancel |= !valid || !AllowDragOut || !st.Visible || st.MinimizedByUser || IsIconic(st.ObsidianHwnd);\n                RECT host;\n                bool outside = GetWindowRect(st.ObsidianHwnd, out host) && !Contains(host, p);\n                if (drag.Grip)\n                    outside = !Contains(PaneBounds(st.ObsidianHwnd, st.RelX, st.RelY - drag.GripHeight,\n                        st.Width, st.Height + drag.GripHeight), p);\n                bool release = !cancel && outside && travelled;\n                if (down && !cancel) { SetReady(drag, release); return; }\n                Drag = null;\n                SetReady(drag, false);\n                if (release) ReleaseAt(st, p);\n                else if (valid && !drag.Grip) ApplyWindowPosition(st, true);\n                return;\n            }\n\n            RECT now;\n            if (!cancel && travelled && GetWindowRect(drag.Hwnd, out now))\n            {\n                bool translated = Math.Abs(now.Left - drag.Initial.Left) >= 5 || Math.Abs(now.Top - drag.Initial.Top) >= 5;\n                bool sameSize = now.Right - now.Left == drag.Initial.Right - drag.Initial.Left &&\n                    now.Bottom - now.Top == drag.Initial.Bottom - drag.Initial.Top;\n                if (translated && (sameSize || drag.Maximized)) drag.Moved = true;\n            }\n            string zone = !cancel && drag.Moved && travelled ? DropZone(p) : null;\n            if (down && !cancel) { SetHover(drag, zone); return; }\n            Drag = null;\n            SetHover(drag, null);\n            if (zone == null || IsIconic(drag.Hwnd) || !IsWindowVisible(drag.Hwnd)) return;\n            uint pid;\n            GetWindowThreadProcessId(drag.Hwnd, out pid);\n            SendJson(string.Format(\"{{\\\"event\\\":\\\"drag_dropped\\\",\\\"viewId\\\":\\\"{0}\\\",\\\"hwnd\\\":\\\"{1}\\\",\\\"title\\\":\\\"{2}\\\",\\\"processName\\\":\\\"{3}\\\"}}\",\n                EscapeJson(zone), drag.Hwnd.ToInt64(), EscapeJson(GetWindowTitle(drag.Hwnd)), EscapeJson(GetProcessNameSafe(pid))));\n        }\n\n\n        static void SyncLoop()\n        {\n            while (IsRunning)\n            {\n                try\n                {\n                    lock (SyncLock)\n                    {\n                        POINT cursor;\n                        if ((Drag != null || DockedWindows.Count > 0 || DragZones.Count > 0) && GetCursorPos(out cursor))\n                            TrackDrag((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0,\n                                (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0, cursor);\n                        if (DockedWindows.Count > 0)\n                        {\n                            List<long> deadKeys = null;\n                            foreach (var kv in DockedWindows)\n                            {\n                                var st = kv.Value;\n                                if (!IsWindow(st.Hwnd))\n                                {\n                                    if (deadKeys == null) deadKeys = new List<long>();\n                                    deadKeys.Add(kv.Key);\n                                    continue;\n                                }\n\n                                if (IsIconic(st.Hwnd) && !IsIconic(st.ObsidianHwnd))\n                                {\n                                    ShowWindow(st.Hwnd, SW_RESTORE);\n                                    ShowWindow(st.Hwnd, SW_HIDE);\n                                    if (!st.MinimizedByUser)\n                                    {\n                                        st.MinimizedByUser = true;\n                                        SendJson(string.Format(\"{{\\\"event\\\":\\\"window_minimized\\\",\\\"hwnd\\\":\\\"{0}\\\"}}\", kv.Key));\n                                    }\n                                    continue;\n                                }\n\n                                if (st.MinimizedByUser)\n                                {\n                                    if (IsWindowVisible(st.Hwnd)) ShowWindow(st.Hwnd, SW_HIDE);\n                                    continue;\n                                }\n\n                                if (Drag != null && Drag.Source == st) continue;\n                                if (st.Mode != \"child\" && st.Visible && IsWindow(st.ObsidianHwnd))\n                                {\n                                    if (IsIconic(st.ObsidianHwnd))\n                                    {\n                                        if (IsWindowVisible(st.Hwnd)) ShowWindow(st.Hwnd, SW_HIDE);\n                                    }\n                                    else\n                                    {\n                                        POINT pt = new POINT { X = 0, Y = 0 };\n                                        ClientToScreen(st.ObsidianHwnd, ref pt);\n                                        RECT curRect;\n                                        GetWindowRect(st.Hwnd, out curRect);\n                                        int expectedX = pt.X + st.RelX;\n                                        int expectedY = pt.Y + st.RelY;\n                                        int curW = curRect.Right - curRect.Left;\n                                        int curH = curRect.Bottom - curRect.Top;\n\n                                        if (Math.Abs(curRect.Left - expectedX) > 1 ||\n                                            Math.Abs(curRect.Top - expectedY) > 1 ||\n                                            Math.Abs(curW - st.Width) > 1 ||\n                                            Math.Abs(curH - st.Height) > 1)\n                                        {\n                                            SetWindowPos(st.Hwnd, IntPtr.Zero, expectedX, expectedY, st.Width, st.Height,\n                                                SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING);\n                                        }\n                                    }\n                                }\n                            }\n\n                            if (deadKeys != null)\n                            {\n                                foreach (long k in deadKeys)\n                                {\n                                    DockedWindows.Remove(k);\n                                    SendJson(string.Format(\"{{\\\"event\\\":\\\"window_closed\\\",\\\"hwnd\\\":\\\"{0}\\\"}}\", k));\n                                }\n                            }\n                        }\n                    }\n                }\n                catch { }\n\n                Thread.Sleep(16);\n            }\n        }\n    }\n}\n";

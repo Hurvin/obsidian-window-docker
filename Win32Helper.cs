@@ -132,7 +132,7 @@ namespace ObsidianWindowDocker
         public RECT normalPosition;
     }
 
-    class Program
+    partial class Program
     {
         [DllImport("user32.dll")]
         static extern bool SetProcessDPIAware();
@@ -379,7 +379,8 @@ namespace ObsidianWindowDocker
 
         static void Main(string[] args)
         {
-            try { SetProcessDPIAware(); } catch { }
+            try { if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware(); }
+            catch (EntryPointNotFoundException) { SetProcessDPIAware(); }
 
             Console.InputEncoding = Encoding.UTF8;
             Console.OutputEncoding = Encoding.UTF8;
@@ -1037,6 +1038,30 @@ namespace ObsidianWindowDocker
                     IsPicking = false;
                     SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":true}}", EscapeJson(id)));
                 }
+                else if (cmd == "drag_options")
+                {
+                    lock (SyncLock) AllowDragOut = GetJsonBool(json, "enabled", true);
+                    SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":true}}", EscapeJson(id)));
+                }
+                else if (cmd == "begin_drag_out")
+                {
+                    bool started = false;
+                    lock (SyncLock)
+                    {
+                        DockedWindowState st;
+                        POINT cursor;
+                        if (AllowDragOut && !IsPicking && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0 &&
+                            DockedWindows.TryGetValue(GetJsonLong(json, "hwnd", 0), out st) &&
+                            st.Visible && !st.MinimizedByUser && GetCursorPos(out cursor))
+                        {
+                            Drag = new WindowDrag { Hwnd = st.Hwnd, Source = st, Start = cursor, Grip = true,
+                                GripHeight = (int)GetJsonLong(json, "gripHeight", 0) };
+                            WasDown = true;
+                            started = true;
+                        }
+                    }
+                    SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":{1}}}", EscapeJson(id), started ? "true" : "false"));
+                }
                 else if (cmd == "set_drag_zone")
                 {
                     string viewId = GetJsonString(json, "viewId");
@@ -1297,7 +1322,7 @@ namespace ObsidianWindowDocker
 
                 string groupKey = IsSingleMainWindowProcess(procName)
                     ? ("pid:" + pid.ToString())
-                    : ("pid_title:" + pid.ToString() + ":" + title);
+                    : ("hwnd:" + hWnd.ToInt64().ToString());
 
                 WinCandidate existing;
                 if (!bestByGroup.TryGetValue(groupKey, out existing) || area > existing.Area)
@@ -1469,6 +1494,7 @@ namespace ObsidianWindowDocker
         {
             if (!IsWindow(state.Hwnd) || !IsWindow(state.ObsidianHwnd)) return;
 
+            if (Drag != null && Drag.Source == state && state.Visible) return;
             bool obsMinimized = IsIconic(state.ObsidianHwnd);
             if (!state.Visible || state.MinimizedByUser || obsMinimized || state.Width <= 20 || state.Height <= 20)
             {
@@ -1684,19 +1710,216 @@ namespace ObsidianWindowDocker
             }
         }
 
+        [DllImport("user32.dll")]
+        static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+
+        [DllImport("user32.dll")]
+        static extern IntPtr MonitorFromPoint(POINT point, uint flags);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct MonitorInfo
+        {
+            public int size;
+            public RECT bounds, work;
+            public uint flags;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+        [DllImport("user32.dll")]
+        static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam,
+            IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+
+        static bool IsCaption(IntPtr hwnd, POINT p)
+        {
+            IntPtr result;
+            int packed = (p.X & 0xffff) | (p.Y << 16);
+            return SendMessageTimeout(hwnd, WM_NCHITTEST, IntPtr.Zero, new IntPtr(packed),
+                2, 35, out result) != IntPtr.Zero && result.ToInt64() == 2; // HTCAPTION
+        }
+
+        class WindowDrag
+        {
+            public IntPtr Hwnd;
+            public POINT Start;
+            public RECT Initial;
+            public DockedWindowState Source;
+            public bool Grip, Moved, Maximized, Ready;
+            public int GripHeight;
+            public string Hover;
+        }
+
+        static WindowDrag Drag;
+        static bool WasDown;
+        static bool AllowDragOut = true;
+
+        static bool Contains(RECT r, POINT p)
+        {
+            return p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
+        }
+
+        static RECT PaneBounds(IntPtr host, int x, int y, int w, int h)
+        {
+            POINT origin = new POINT();
+            ClientToScreen(host, ref origin);
+            return new RECT { Left = origin.X + x, Top = origin.Y + y,
+                Right = origin.X + x + w, Bottom = origin.Y + y + h };
+        }
+
+        static string DropZone(POINT pt)
+        {
+            foreach (var zone in DragZones.Values)
+            {
+                IntPtr host = zone.ObsidianHwnd;
+                if (!IsWindowVisible(host) || IsIconic(host) || IsWindowCloaked(host)) continue;
+                if (Contains(PaneBounds(host, zone.RelX, zone.RelY, zone.Width, zone.Height), pt))
+                    return zone.ViewId;
+            }
+            return null;
+        }
+
+        static RECT DropBounds(RECT original, RECT work, POINT p)
+        {
+            int width = Math.Min(Math.Max(1, original.Right - original.Left), work.Right - work.Left);
+            int height = Math.Min(Math.Max(1, original.Bottom - original.Top), work.Bottom - work.Top);
+            int left = Math.Max(work.Left, Math.Min(p.X - width / 2, work.Right - width));
+            int top = Math.Max(work.Top, Math.Min(p.Y - 16, work.Bottom - height));
+            return new RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };
+        }
+
+        static void ReleaseAt(DockedWindowState st, POINT p)
+        {
+            DockedWindows.Remove(st.Hwnd.ToInt64());
+            RestoreWindowState(st);
+            // A deliberate drop requests a visible, normal window at the destination.
+            // An ordinary undock still restores the original WINDOWPLACEMENT.
+            if (IsIconic(st.Hwnd) || IsZoomed(st.Hwnd)) ShowWindow(st.Hwnd, SW_RESTORE);
+            MonitorInfo info = new MonitorInfo { size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            if (GetMonitorInfo(MonitorFromPoint(p, 2), ref info))
+            {
+                RECT r = DropBounds(st.OriginalRect, info.work, p);
+                SetWindowPos(st.Hwnd, HWND_TOP, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
+                    SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+            }
+            SendJson(string.Format("{{\"event\":\"drag_released\",\"hwnd\":\"{0}\"}}", st.Hwnd.ToInt64()));
+        }
+
+        static void SetHover(WindowDrag drag, string view)
+        {
+            if (drag.Hover == view) return;
+            drag.Hover = view;
+            SendJson(string.Format("{{\"event\":\"drag_hover\",\"viewId\":\"{0}\",\"inside\":{1},\"hwnd\":\"{2}\",\"title\":\"{3}\"}}",
+                EscapeJson(view ?? ""), view != null ? "true" : "false", drag.Hwnd.ToInt64(),
+                EscapeJson(view == null ? "" : GetWindowTitle(drag.Hwnd))));
+        }
+
+        static void SetReady(WindowDrag drag, bool ready)
+        {
+            if (drag.Ready == ready) return;
+            drag.Ready = ready;
+            SendJson(string.Format("{{\"event\":\"drag_out_ready\",\"hwnd\":\"{0}\",\"ready\":{1}}}",
+                drag.Hwnd.ToInt64(), ready ? "true" : "false"));
+        }
+
+        static void BeginDrag(POINT p)
+        {
+            IntPtr hit = WindowFromPoint(p);
+            IntPtr root = GetAncestor(hit, GA_ROOT);
+            if (root == IntPtr.Zero) return;
+            if (AllowDragOut)
+            {
+                foreach (var st in DockedWindows.Values)
+                {
+                    if (!st.Visible || st.MinimizedByUser || st.Borderless || !IsWindowVisible(st.Hwnd)) continue;
+                    if (root != st.Hwnd && hit != st.Hwnd && !IsChild(st.Hwnd, hit)) continue;
+                    RECT rect;
+                    if (!GetWindowRect(st.Hwnd, out rect) || !Contains(rect, p) || !IsCaption(st.Hwnd, p)) continue;
+                    Drag = new WindowDrag { Hwnd = st.Hwnd, Source = st, Initial = rect, Start = p };
+                    return;
+                }
+            }
+            if (DragZones.Count == 0 || DockedWindows.ContainsKey(root.ToInt64())) return;
+            // Ignore desktop icons, taskbar and background windows when a different app moves.
+            if (root != GetForegroundWindow() && !IsCaption(root, p)) return;
+            foreach (var zone in DragZones.Values) if (root == zone.ObsidianHwnd) return;
+            RECT initial;
+            if (!GetWindowRect(root, out initial) || String.IsNullOrWhiteSpace(GetWindowTitle(root))) return;
+            Drag = new WindowDrag { Hwnd = root, Initial = initial, Start = p, Maximized = IsZoomed(root) };
+        }
+
+        [DllImport("user32.dll")]
+        static extern bool IsChild(IntPtr parent, IntPtr child);
+
+        static bool CurrentSource(WindowDrag drag)
+        {
+            DockedWindowState st;
+            uint pid;
+            return DockedWindows.TryGetValue(drag.Hwnd.ToInt64(), out st) && st == drag.Source &&
+                GetWindowThreadProcessId(st.Hwnd, out pid) != 0 && pid == st.ProcessId;
+        }
+
+        // Sampled under SyncLock. Recheck the actual release point, never trust the last hover.
+        static void TrackDrag(bool down, bool escape, POINT p)
+        {
+            bool pressed = down && !WasDown;
+            WasDown = down;
+            if (pressed && Drag == null && !IsPicking && !escape) BeginDrag(p);
+            WindowDrag drag = Drag;
+            if (drag == null) return;
+            bool cancel = escape || IsPicking || !IsWindow(drag.Hwnd);
+            bool travelled = Math.Abs(p.X - drag.Start.X) >= 8 || Math.Abs(p.Y - drag.Start.Y) >= 8;
+            if (drag.Source != null)
+            {
+                var st = drag.Source;
+                bool valid = CurrentSource(drag);
+                cancel |= !valid || !AllowDragOut || !st.Visible || st.MinimizedByUser || IsIconic(st.ObsidianHwnd);
+                RECT host;
+                bool outside = GetWindowRect(st.ObsidianHwnd, out host) && !Contains(host, p);
+                if (drag.Grip)
+                    outside = !Contains(PaneBounds(st.ObsidianHwnd, st.RelX, st.RelY - drag.GripHeight,
+                        st.Width, st.Height + drag.GripHeight), p);
+                bool release = !cancel && outside && travelled;
+                if (down && !cancel) { SetReady(drag, release); return; }
+                Drag = null;
+                SetReady(drag, false);
+                if (release) ReleaseAt(st, p);
+                else if (valid && !drag.Grip) ApplyWindowPosition(st, true);
+                return;
+            }
+
+            RECT now;
+            if (!cancel && travelled && GetWindowRect(drag.Hwnd, out now))
+            {
+                bool translated = Math.Abs(now.Left - drag.Initial.Left) >= 5 || Math.Abs(now.Top - drag.Initial.Top) >= 5;
+                bool sameSize = now.Right - now.Left == drag.Initial.Right - drag.Initial.Left &&
+                    now.Bottom - now.Top == drag.Initial.Bottom - drag.Initial.Top;
+                if (translated && (sameSize || drag.Maximized)) drag.Moved = true;
+            }
+            string zone = !cancel && drag.Moved && travelled ? DropZone(p) : null;
+            if (down && !cancel) { SetHover(drag, zone); return; }
+            Drag = null;
+            SetHover(drag, null);
+            if (zone == null || IsIconic(drag.Hwnd) || !IsWindowVisible(drag.Hwnd)) return;
+            uint pid;
+            GetWindowThreadProcessId(drag.Hwnd, out pid);
+            SendJson(string.Format("{{\"event\":\"drag_dropped\",\"viewId\":\"{0}\",\"hwnd\":\"{1}\",\"title\":\"{2}\",\"processName\":\"{3}\"}}",
+                EscapeJson(zone), drag.Hwnd.ToInt64(), EscapeJson(GetWindowTitle(drag.Hwnd)), EscapeJson(GetProcessNameSafe(pid))));
+        }
+
+
         static void SyncLoop()
         {
-            IntPtr draggingHwnd = IntPtr.Zero;
-            RECT dragInitialRect = new RECT();
-            bool wasMouseDown = false;
-            string hoveredViewId = null;
-
             while (IsRunning)
             {
                 try
                 {
                     lock (SyncLock)
                     {
+                        POINT cursor;
+                        if ((Drag != null || DockedWindows.Count > 0 || DragZones.Count > 0) && GetCursorPos(out cursor))
+                            TrackDrag((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0,
+                                (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0, cursor);
                         if (DockedWindows.Count > 0)
                         {
                             List<long> deadKeys = null;
@@ -1728,6 +1951,7 @@ namespace ObsidianWindowDocker
                                     continue;
                                 }
 
+                                if (Drag != null && Drag.Source == st) continue;
                                 if (st.Mode != "child" && st.Visible && IsWindow(st.ObsidianHwnd))
                                 {
                                     if (IsIconic(st.ObsidianHwnd))
@@ -1764,88 +1988,6 @@ namespace ObsidianWindowDocker
                                     DockedWindows.Remove(k);
                                     SendJson(string.Format("{{\"event\":\"window_closed\",\"hwnd\":\"{0}\"}}", k));
                                 }
-                            }
-                        }
-
-                        if (DragZones.Count > 0 && !IsPicking)
-                        {
-                            bool mouseDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-                            IntPtr fg = GetForegroundWindow();
-
-                            if (mouseDown)
-                            {
-                                if (!wasMouseDown)
-                                {
-                                    wasMouseDown = true;
-                                    bool isObsidian = false;
-                                    foreach (var dz in DragZones.Values)
-                                    {
-                                        if (fg == dz.ObsidianHwnd) { isObsidian = true; break; }
-                                    }
-                                    if (fg != IntPtr.Zero && !isObsidian && !DockedWindows.ContainsKey(fg.ToInt64()))
-                                    {
-                                        draggingHwnd = fg;
-                                        GetWindowRect(fg, out dragInitialRect);
-                                    }
-                                    else
-                                    {
-                                        draggingHwnd = IntPtr.Zero;
-                                    }
-                                }
-                                else if (draggingHwnd != IntPtr.Zero && IsWindow(draggingHwnd))
-                                {
-                                    RECT nowRect;
-                                    GetWindowRect(draggingHwnd, out nowRect);
-                                    bool moved = Math.Abs(nowRect.Left - dragInitialRect.Left) > 8 ||
-                                                 Math.Abs(nowRect.Top - dragInitialRect.Top) > 8;
-                                    if (moved)
-                                    {
-                                        POINT cursor;
-                                        GetCursorPos(out cursor);
-                                        string matchViewId = null;
-
-                                        foreach (var dz in DragZones.Values)
-                                        {
-                                            if (!IsWindow(dz.ObsidianHwnd)) continue;
-                                            POINT obsOrigin = new POINT { X = 0, Y = 0 };
-                                            ClientToScreen(dz.ObsidianHwnd, ref obsOrigin);
-                                            int zoneLeft = obsOrigin.X + dz.RelX;
-                                            int zoneTop = obsOrigin.Y + dz.RelY;
-                                            int zoneRight = zoneLeft + dz.Width;
-                                            int zoneBottom = zoneTop + dz.Height;
-
-                                            if (cursor.X >= zoneLeft && cursor.X <= zoneRight &&
-                                                cursor.Y >= zoneTop && cursor.Y <= zoneBottom)
-                                            {
-                                                matchViewId = dz.ViewId;
-                                                break;
-                                            }
-                                        }
-
-                                        if (matchViewId != hoveredViewId)
-                                        {
-                                            hoveredViewId = matchViewId;
-                                            string t = GetWindowTitle(draggingHwnd);
-                                            SendJson(string.Format("{{\"event\":\"drag_hover\",\"viewId\":\"{0}\",\"inside\":{1},\"hwnd\":\"{2}\",\"title\":\"{3}\"}}",
-                                                EscapeJson(matchViewId ?? ""), matchViewId != null ? "true" : "false", draggingHwnd.ToInt64(), EscapeJson(t)));
-                                        }
-                                    }
-                                }
-                            }
-                            else if (wasMouseDown)
-                            {
-                                wasMouseDown = false;
-                                if (hoveredViewId != null && draggingHwnd != IntPtr.Zero && IsWindow(draggingHwnd))
-                                {
-                                    string t = GetWindowTitle(draggingHwnd);
-                                    uint pid;
-                                    GetWindowThreadProcessId(draggingHwnd, out pid);
-                                    string proc = GetProcessNameSafe(pid);
-                                    SendJson(string.Format("{{\"id\":\"\",\"event\":\"drag_dropped\",\"viewId\":\"{0}\",\"hwnd\":\"{1}\",\"title\":\"{2}\",\"processName\":\"{3}\"}}",
-                                        EscapeJson(hoveredViewId), draggingHwnd.ToInt64(), EscapeJson(t), EscapeJson(proc)));
-                                }
-                                hoveredViewId = null;
-                                draggingHwnd = IntPtr.Zero;
                             }
                         }
                     }

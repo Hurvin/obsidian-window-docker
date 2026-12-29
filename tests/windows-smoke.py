@@ -6,11 +6,12 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import tempfile
 
 user = ct.windll.user32
 user.SetProcessDPIAware()
 root = Path(__file__).resolve().parents[1]
-helper = root / "Win32Helper-1.2.0.exe"
+helper = root / "Win32Helper-1.3.0.exe"
 if sys.argv[1:]:
     import tkinter as tk
     win = tk.Tk()
@@ -18,7 +19,7 @@ if sys.argv[1:]:
     win.geometry("420x290+90+100")
     win.update()
     print(int(win.frame(), 0), flush=True)
-    win.after(30000, win.destroy)
+    win.after(60000, win.destroy)
     win.mainloop()
     sys.exit()
 
@@ -80,6 +81,18 @@ try:
             time.sleep(.2)
             assert rect(target) == normal, (rect(target), normal)
             print("PASS", mode, state)
+    with tempfile.TemporaryDirectory() as scratch:
+        check = Path(scratch) / "DragChecks.exe"
+        subprocess.run([r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe", "/nologo",
+                        "/nowarn:1668", "/reference:System.Drawing.dll", "/main:ObsidianWindowDocker.DragChecks",
+                        "/out:" + str(check), root / "Win32Helper.cs", root / "tests/DragChecks.cs"], check=True)
+        result = subprocess.run([check, str(host), str(target)], capture_output=True, timeout=18)
+        print(result.stdout.decode(errors="replace"))
+        assert result.returncode == 0, result.stderr.decode(errors="replace")
+        events = [json.loads(line) for line in result.stdout.splitlines() if line.startswith(b"{")]
+        assert [e["viewId"] for e in events if e["event"] == "drag_dropped"] == ["b"]
+        assert len([e for e in events if e["event"] == "drag_released"]) == 4
+        print("PASS exactly one incoming drop and four intentional releases")
 finally:
     for child in reversed(children):
         if child.poll() is None:
