@@ -1,0 +1,40 @@
+# Changelog
+
+## [1.3.0](https://github.com/Hurvin/obsidian-window-docker/releases/tag/1.3.0) · 2026-12-29
+
+### Two-way dragging and an app launcher for Windows
+
+Drag a window into Obsidian to work beside your notes. When you need it back on the desktop, drag its title bar outside Obsidian. For a frameless app or a maximized workspace, use the strip above the app and drag outside its pane. Press **Esc** to cancel.
+
+**[Download the installable ZIP](https://github.com/Hurvin/obsidian-window-docker/releases/download/1.3.0/window-docker-1.3.0.zip)** · [English guide](https://github.com/Hurvin/obsidian-window-docker/blob/1.3.0/README.md#english) · [中文指南](https://github.com/Hurvin/obsidian-window-docker/blob/1.3.0/README.md#简体中文)
+
+#### Changes since 1.0.0
+
+- **Two-way dragging.** The highlighted pane accepts the drop, including its header. Dragging out places the window near the pointer on the destination monitor. Closing a tab or using the undock button tries to restore the previous placement and window state.
+- **Search and launch.** Find docked, running and installed desktop apps in one place. Switch to a tab, dock a specific window or start an app. Matching windows are grouped by app and state.
+- **Ribbon shortcuts.** Pin an app before launching it, use its Windows icon when available, drag to reorder, or rename and repair a shortcut in settings. Repeated clicks during startup share one launch attempt.
+- **Four interface languages.** English, Simplified Chinese, Japanese and German. The default follows Obsidian. Reload the plugin after changing the language.
+
+#### Installation and upgrade
+
+Extract the ZIP into your vault’s `.obsidian/plugins/` directory. The resulting folder should be `.obsidian/plugins/window-docker/`. For an upgrade, release docked windows and disable the plugin first. Replace only `main.js`, `manifest.json` and `styles.css`. **Keep `data.json`**, then reload Obsidian and enable Window Docker. The three individual assets are also available for BRAT and manual updates.
+
+**Windows desktop only.** First launch compiles the embedded helper using the .NET Framework C# compiler. Discovery covers local EXEs from the Start menus and App Paths. Shortcuts requiring arguments are skipped. Store apps and tray-only tools may need manual capture. For an older pin, open the app once and click its icon, or choose an EXE in settings.
+
+### 中文更新说明
+
+**双向拖拽**。把窗口拖入高亮的空容器即可嵌入。拖动标题栏离开 Obsidian 可释放到桌面。无边框窗口或最大化工作区可用顶部手柄，拖出当前面板即可。按 **Esc** 取消。普通释放和关闭标签页仍会尝试恢复窗口原来的位置、尺寸和状态。
+
+本次发布包含自 1.0.0 以来的全部更新。可以搜索已嵌入、运行中和已安装的应用，展开分组选择具体窗口，也可以在启动前固定应用。快捷方式支持原生图标、拖拽排序、改名和修复路径。界面支持简体中文、英语、日语和德语。
+
+**升级时请保留 `data.json`**。先释放窗口并禁用插件，只替换 `main.js`、`manifest.json` 和 `styles.css`，再重新加载并启用。启动路径仅保存在本机。旧图标缺少路径时，打开应用后点击一次图标，或在设置中选择 EXE。
+
+---
+
+Thanks to [@lasseeidenh-blip](https://github.com/lasseeidenh-blip) for the detailed workflow suggestions in [issue #1](https://github.com/Hurvin/obsidian-window-docker/issues/1).
+
+[Compare 1.0.0 with 1.3.0](https://github.com/Hurvin/obsidian-window-docker/compare/1.0.0...1.3.0) · [Report a problem](https://github.com/Hurvin/obsidian-window-docker/issues/new)
+
+## [1.0.0](https://github.com/Hurvin/obsidian-window-docker/releases/tag/1.0.0) · 2026-10-23
+
+Initial Windows release with tab and sidebar docking, drag-in, window picking, overlay and child modes, and ribbon shortcuts.

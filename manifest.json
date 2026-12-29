@@ -3,7 +3,7 @@
   "name": "Window Docker",
   "version": "1.3.0",
   "minAppVersion": "1.0.0",
-  "description": "Dock external desktop windows (such as WeChat, Edge, ChatGPT, FlClash, and terminals) directly into tabs and sidebars on Windows.",
+  "description": "Dock Windows apps in tabs and sidebars, drag them back to the desktop, and search or pin local applications.",
   "author": "Wu Dongyang",
   "isDesktopOnly": true
 }
