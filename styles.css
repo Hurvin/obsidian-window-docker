@@ -551,3 +551,73 @@
 .window-docker-window-item-actions .window-docker-mini-btn {
   white-space: nowrap;
 }
+
+/* Saved layouts and missing-window actions */
+.window-docker-manage {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 5px;
+  font-size: var(--font-ui-smaller, 12px);
+}
+
+.window-docker-manage svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+.window-docker-workspaces.is-busy {
+  pointer-events: none;
+  opacity: 0.65;
+}
+
+.window-docker-save-form,
+.window-docker-confirm {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+
+.window-docker-save-form input,
+.window-docker-confirm span {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+.window-docker-workspaces .setting-item,
+.window-docker-workspaces .setting-item-control {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.window-docker-workspaces .setting-item-info {
+  min-width: 10em;
+  overflow-wrap: anywhere;
+}
+
+.window-docker-missing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-secondary);
+  overflow-wrap: anywhere;
+}
+
+.window-docker-missing button {
+  white-space: normal;
+  height: auto;
+  min-height: 28px;
+}
+
+.window-docker-header {
+  flex-wrap: wrap;
+}
+
+.window-docker-header > div {
+  flex: 1 1 13em;
+}

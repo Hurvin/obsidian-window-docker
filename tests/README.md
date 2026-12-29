@@ -2,15 +2,19 @@
 
 Run these from the repository root on Windows. None of the tests need an existing vault.
 
-- `node --test tests/launcher.test.js` checks the launcher, localization, grouping, ordering, view events, geometry and the embedded C# source.
+- `node --test tests/launcher.test.js` checks the launcher, localization, grouping, ordering, view events, geometry, workspace matching, deferred views, backups, startup, storage failures and the embedded C# source.
 - `node tests/ui-smoke.cjs` needs Chrome and playwright-core. It runs Chromium with a small Obsidian DOM adapter and fixture data.
 - Compile the native helper and run the Windows checks with Python 3 and Tk.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /nowarn:1668 /optimize+ /target:exe /reference:System.Drawing.dll /out:Win32Helper-1.3.0.exe Win32Helper.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /nowarn:1668 /optimize+ /target:exe /reference:System.Drawing.dll /out:Win32Helper-1.4.0.exe Win32Helper.cs
 python tests/windows-smoke.py
 ```
 
 The Windows suite creates two temporary windows. Run it on an unobstructed desktop. It feeds deterministic pointer samples into the same drag logic while exercising real HWNDs. It does not inject mouse events. The negative monitor test uses synthetic work-area bounds.
+
+The Windows suite also runs `workspace-native.cjs` with Node.js. It compiles the embedded helper in a temporary folder, switches between fixture layouts and checks that the same real target HWND is released, reused and restored. The workspace adapter substitutes for Obsidian layout I/O.
+
+For an in-app check, save a split note and two documents from the same app, switch to a second layout, then restore the first. Check the sidebar, split proportions, deferred tabs, and the previous-layout action. Close one program and reopen the vault with startup restoration enabled. The missing program should remain closed until explicitly started.
 
 Before publishing, also check physical mouse capture in Obsidian on a mixed-DPI setup. Drag into two adjacent panes, cancel with Esc, return inside before dropping, then undock onto a second monitor. Repeat with a borderless app, disabled drag options, and a maximized host.

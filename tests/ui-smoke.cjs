@@ -13,12 +13,42 @@ const fs=require("node:fs"), assert=require("node:assert/strict");
    window.module={};
    const storage=new Map();
    Object.defineProperty(window,"localStorage",{value:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
-   window.require=id=>id==="obsidian"?{Plugin:class{},ItemView:class{},PluginSettingTab:class{},Notice:class{},setIcon:(e,i)=>e.textContent=i==="pin"?"☆":"◈"}:{basename:s=>s.split("\\").pop()};
+   class TestModal {
+     open() {
+       this.el=document.body.createDiv({cls:"test-modal"});
+       this.titleEl=this.el.createEl("h2");
+       this.contentEl=this.el.createDiv();
+       this.onOpen();
+     }
+     close(){this.onClose();this.el.remove();}
+   }
+   class TestSetting {
+     constructor(root) {
+       this.row=root.createDiv({cls:"setting-item"});
+       this.nameEl=this.row.createDiv({cls:"setting-item-name"});
+     }
+     setName(text){this.nameEl.textContent=text;return this;}
+     setDesc(text){this.row.createDiv({text});return this;}
+     addButton(fn){
+       const b=this.row.createEl("button");
+       const api={setButtonText(t){b.textContent=t;return api;},setIcon(i){b.dataset.icon=i;return api;},
+         setTooltip(t){b.title=t;return api;},onClick(f){b.addEventListener("click",f);return api;}};
+       fn(api);return this;
+     }
+     addExtraButton(fn){return this.addButton(fn);}
+     addToggle(fn){
+       const el=this.row.createEl("input",{attr:{type:"checkbox"}});
+       const api={setValue(v){el.checked=v;return api;},setDisabled(v){el.disabled=v;return api;},
+         onChange(f){el.addEventListener("change",()=>f(el.checked));return api;}};
+       fn(api);return this;
+     }
+   }
+   window.require=id=>id==="obsidian"?{Plugin:class{},Modal:TestModal,Setting:TestSetting,ItemView:class{},PluginSettingTab:class{},Notice:class{},setIcon:(e,i)=>e.textContent=i==="pin"?"☆":"◈"}:{basename:s=>s.split("\\").pop()};
    Object.assign(HTMLElement.prototype,{
      empty(){this.replaceChildren()},setText(t){this.textContent=t},setAttr(k,v){this.setAttribute(k,v)},
      createEl(tag,o={}){const el=document.createElement(tag);el.className=o.cls||"";el.textContent=o.text||"";if(o.placeholder)el.placeholder=o.placeholder;for(const [k,v] of Object.entries(o.attr||{}))el.setAttribute(k,v);this.appendChild(el);return el},
      createDiv(o){return this.createEl("div",o)},createSpan(o){return this.createEl("span",o)},
-     removeClass(c){this.classList.remove(c)},addClass(c){this.classList.add(c)}
+     toggleClass(c,v){this.classList.toggle(c,v)},removeClass(c){this.classList.remove(c)},addClass(c){this.classList.add(c)}
    });
  });
  await page.addScriptTag({content:fs.readFileSync("main.js","utf8")+"\nwindow.TestView=WindowDockerView; window.lang=useLanguage;"});
@@ -72,6 +102,42 @@ const fs=require("node:fs"), assert=require("node:assert/strict");
   assert.equal(await page.evaluate(()=>events.at(-1)),"dock 34");
   assert.ok(await page.locator(".window-docker-container,.window-docker-window-items,.window-docker-window-item").evaluateAll(els=>els.every(el=>el.scrollWidth<=el.clientWidth+1)),language);
  }
+ await page.evaluate(()=>{
+   plugin.workspaceKey="fixture";plugin.readWorkspaces();
+   plugin.activating=new Set();
+   plugin.app.workspace.getLayout=()=>({main:{type:"split",children:[
+     {type:"leaf",state:{type:"markdown",state:{file:"Report.md"}}}
+   ]}});
+   plugin.restoreWorkspace=async snapshot=>events.push("restore "+snapshot.name);
+ });
+ await page.locator(".window-docker-manage").click();
+ const workspaceName=page.locator(".window-docker-save-form input");
+ const save=page.locator(".window-docker-save-form button");
+ await workspaceName.fill("Office");
+ await save.click();
+ assert.equal(await page.locator(".setting-item-name").first().textContent(),"Office");
+ await workspaceName.fill("Office");
+ await save.click();
+ assert.ok(await page.locator(".window-docker-confirm").isVisible());
+ await page.locator(".window-docker-confirm button").first().click();
+ await page.locator('.test-modal [data-icon="pencil"]').click();
+ const rename=page.locator(".setting-item-name input");
+ await rename.fill("Research");
+ await rename.press("Enter");
+ assert.equal(await page.locator(".setting-item-name").first().textContent(),"Research");
+ await page.locator(".test-modal input[type=checkbox]").check();
+ assert.equal(await page.evaluate(()=>plugin.workspaceBook.startup),true);
+ await page.locator(".test-modal .setting-item button").first().click();
+ assert.equal(await page.evaluate(()=>events.at(-1)),"restore Research");
+ await page.locator(".window-docker-manage").click();
+ await page.locator('.test-modal [data-icon="trash"]').click();
+ await page.locator(".window-docker-confirm button").last().click();
+ assert.equal(await page.evaluate(()=>plugin.workspaceBook.items.length),1);
+ await page.locator('.test-modal [data-icon="trash"]').click();
+ await page.locator(".window-docker-confirm button").first().click();
+ assert.equal(await page.evaluate(()=>plugin.workspaceBook.items.length),0);
+ assert.equal(await page.evaluate(()=>plugin.workspaceBook.startup),false);
+ console.log("PASS workspace UI: save, overwrite, rename, startup toggle, restore, cancel and delete");
  await page.evaluate(()=>{
   document.body.replaceChildren();
   plugin.settings.pinnedApps=[{appKey:"a"},{appKey:"b"},{appKey:"c"}];

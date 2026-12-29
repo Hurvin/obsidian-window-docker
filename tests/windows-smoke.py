@@ -11,7 +11,7 @@ import tempfile
 user = ct.windll.user32
 user.SetProcessDPIAware()
 root = Path(__file__).resolve().parents[1]
-helper = root / "Win32Helper-1.3.0.exe"
+helper = root / "Win32Helper-1.4.0.exe"
 if sys.argv[1:]:
     import tkinter as tk
     win = tk.Tk()
@@ -19,7 +19,7 @@ if sys.argv[1:]:
     win.geometry("420x290+90+100")
     win.update()
     print(int(win.frame(), 0), flush=True)
-    win.after(60000, win.destroy)
+    win.after(90000, win.destroy)
     win.mainloop()
     sys.exit()
 
@@ -82,6 +82,8 @@ try:
             assert rect(target) == normal, (rect(target), normal)
             print("PASS", mode, state)
     with tempfile.TemporaryDirectory() as scratch:
+        subprocess.run(["node", root / "tests/workspace-native.cjs", str(host), str(target), scratch],
+                       check=True, timeout=30)
         check = Path(scratch) / "DragChecks.exe"
         subprocess.run([r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe", "/nologo",
                         "/nowarn:1668", "/reference:System.Drawing.dll", "/main:ObsidianWindowDocker.DragChecks",

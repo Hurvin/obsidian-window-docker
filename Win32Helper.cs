@@ -926,7 +926,8 @@ namespace ObsidianWindowDocker
                 else if (cmd == "window_path")
                 {
                     uint pid;
-                    GetWindowThreadProcessId(new IntPtr(GetJsonLong(json, "hwnd", 0)), out pid);
+                    IntPtr target = new IntPtr(GetJsonLong(json, "hwnd", 0));
+                    GetWindowThreadProcessId(target, out pid);
                     string exe = "";
                     try
                     {
@@ -934,7 +935,7 @@ namespace ObsidianWindowDocker
                             exe = process.MainModule.FileName;
                     }
                     catch { } // Elevated and packaged processes may deny access.
-                    SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":true,\"path\":\"{1}\"}}", EscapeJson(id), EscapeJson(exe)));
+                    SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":true,\"path\":\"{1}\",\"title\":\"{2}\"}}", EscapeJson(id), EscapeJson(exe), EscapeJson(GetWindowTitle(target))));
                 }
                 else if (cmd == "file_icon")
                 {
@@ -1642,7 +1643,14 @@ namespace ObsidianWindowDocker
             {
                 SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0,
                     SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-                if (SetWindowPlacement(hWnd, ref state.Placement)) return;
+                if (SetWindowPlacement(hWnd, ref state.Placement))
+                {
+                    // A successful placement can leave a formerly owned window hidden.
+                    // Preserve the saved show state, including maximized and minimized.
+                    if (!IsWindowVisible(hWnd))
+                        ShowWindow(hWnd, state.Placement.showCmd == SW_HIDE ? SW_SHOWNOACTIVATE : state.Placement.showCmd);
+                    return;
+                }
             }
 
             int w = Math.Max(300, state.OriginalRect.Right - state.OriginalRect.Left);

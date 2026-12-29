@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 · Local workspaces (unreleased)
+
+- Save, rename, replace and delete named layouts with notes, tabs, split sizes, sidebars and external window preferences.
+- Restore matching windows without launching applications automatically. Missing apps get a reconnect or launch action in the original pane.
+- Keep one recovery layout and optionally restore the last named workspace at startup. Workspace data stays on this device.
+- Fix a Windows placement issue that could leave a released window hidden during a switch.
+- Add workspace management, recovery prompts and waiting states in Simplified Chinese, English, Japanese and German.
+
+工作区支持保存、恢复、改名、覆盖和删除。切换时保留应用进程，并备份上一个布局。可选启动时恢复，缺失程序需手动启动。修复了部分窗口释放后仍隐藏的问题。
+
 ## [1.3.0](https://github.com/Hurvin/obsidian-window-docker/releases/tag/1.3.0) · 2026-12-29
 
 ### Two-way dragging and an app launcher for Windows

@@ -19,7 +19,7 @@ function setup() {
     setTimeout: fn => setImmediate(fn),
     require(name) {
       if (name === "obsidian") return {
-        Plugin: class {}, ItemView: class {}, PluginSettingTab: class {},
+        Plugin: class {}, Modal: class {}, ItemView: class {}, PluginSettingTab: class {},
         Notice: class { constructor(text) { notices.push(text); } }
       };
       if (name === "child_process") return { spawn(...args) {
@@ -33,7 +33,7 @@ function setup() {
       return require(name);
     }
   };
-  vm.runInNewContext(source + "\nthis.rows = launcherRows; this.api = { useLanguage, tr, TEXT, groupWindows, WindowDockerView };", context);
+  vm.runInNewContext(source + "\nthis.rows = launcherRows; this.api = { useLanguage, tr, TEXT, groupWindows, WindowDockerView, layoutSlots, matchWorkspaceWindows };", context);
   const plugin = new context.module.exports();
   Object.assign(plugin, {
     pathPrefix: "test:", activating: new Set(), pinnedRibbonEls: new Map(),
@@ -44,7 +44,7 @@ function setup() {
     saveSettings() {}, refreshRibbonIcons() {},
     openNewWindowDockerLeaf: async right => ({view:{dockWindow: hwnd => docked.push([hwnd, right])}})
   });
-  return { api: context.api, rows: context.rows, plugin, notices, launches, docked, leaves, revealed, local };
+  return { storage: context.localStorage, api: context.api, rows: context.rows, plugin, notices, launches, docked, leaves, revealed, local };
 }
 
 test("release contains current C# helper", () => {
@@ -332,4 +332,190 @@ test("physical viewport accounts for grip and changes to monitor scaling", () =>
   assert.equal(v.computePhysicalViewportRect().height,552);
   v.dockedHwnd=null;
   assert.equal(v.computePhysicalViewportRect().height,600);
+});
+
+function layoutFixture() {
+  const env = setup();
+  const {plugin,leaves,api}=env;
+  const note={id:"note",type:"leaf",state:{type:"markdown",state:{file:"Office.md"}}};
+  const pane=(id,title)=>({id,type:"leaf",state:{type:"window-docker-view",state:{
+    dockedProcess:"WINWORD",dockedTitle:title,mode:"overlay",borderless:true,opacity:85}}});
+  const office={main:{type:"split",direction:"vertical",children:[
+    {type:"tabs",dimension:60,children:[note]},
+    {type:"tabs",dimension:40,children:[pane("word","Report")]}]},
+    right:{type:"split",collapsed:true,children:[{type:"tabs",children:[pane("side","Budget")]}]},
+    lastOpenFiles:["Private.md"],"left-ribbon":{hiddenItems:{"test":true}}};
+  const study={main:{type:"split",direction:"vertical",children:[
+    {type:"tabs",children:[{...note,state:{type:"markdown",state:{file:"Study.md"}}}]}]},
+    lastOpenFiles:["Study.md"],"left-ribbon":{hiddenItems:{}}};
+  const calls=[];
+  let layout=office;
+  const useLayout=(next)=>{
+    layout=next;
+    leaves.length=0;
+    for(const {id,state} of api.layoutSlots(layout)){
+      const leaf={id,updateHeader(){},isDeferred:true,async loadIfDeferred(){this.isDeferred=false;}};
+      leaf.view={leaf,...state,renderViewportContent:async()=>{},async dockWindow(hwnd,title,proc,restoring){
+        assert.ok(restoring);
+        calls.push("dock "+id+" "+hwnd);
+        this.dockedHwnd=hwnd;
+        this.dockedTitle=title;
+        this.dockedProcess=proc;
+      }};
+      leaves.push(leaf);
+    }
+  };
+  useLayout(office);
+  const ws=plugin.app.workspace;
+  Object.assign(ws,{getLayout:()=>layout,changeLayout:async next=>{calls.push("change");useLayout(next);},
+    requestSaveLayout(){calls.push("save");}});
+  plugin.workspaceKey="test:layouts";
+  plugin.layoutEpoch=0;
+  plugin.syncAllViews=()=>{};
+  plugin.readWorkspaces();
+  const windows=[{...win,title:"Budget"},{...win,hwnd:"43",title:"Report"}];
+  plugin.bridge.send=async(cmd,params)=>{
+    calls.push(cmd);
+    if(cmd==="window_path")return {ok:true,path:exe,title:windows.find(w=>w.hwnd===params.hwnd)?.title};
+    if(cmd==="list_windows")return {ok:true,windows};
+    return {ok:true};
+  };
+  return {...env,calls,office,study,windows,ws,useLayout};
+}
+
+test("layout round trip preserves notes, proportions, sidebar and view settings",async()=>{
+  const {plugin,ws,leaves,office,study,useLayout,calls,local,launches}=layoutFixture();
+  leaves[0].view.dockedHwnd="43";
+  leaves[1].view.dockedHwnd="42";
+  await plugin.saveWorkspace(" Office ");
+  const saved=plugin.workspaceBook.items[0];
+  assert.equal(saved.name,"Office");
+  assert.equal(saved.programs[0].path,exe);
+  assert.equal(saved.layout.lastOpenFiles,undefined);
+  assert.ok(!local.get(plugin.workspaceKey).includes("dockedHwnd"));
+  office.main.children[0].dimension=15;
+  useLayout(study);
+  plugin.readWorkspaces();
+  await plugin.restoreWorkspace(plugin.workspaceBook.items[0]);
+  assert.equal(ws.getLayout().main.children[0].dimension,60);
+  assert.equal(ws.getLayout().right.collapsed,true);
+  assert.equal(leaves[0].view.opacity,85);
+  assert.ok(leaves.every(leaf=>!leaf.isDeferred));
+  assert.deepEqual(calls.filter(c=>c.startsWith("dock")),["dock word 43","dock side 42"]);
+  assert.deepEqual(ws.getLayout().lastOpenFiles,["Study.md"]);
+  assert.equal(launches.length,0);
+  await plugin.restoreWorkspace(plugin.workspaceBook.backup);
+  assert.equal(ws.getLayout().main.children[0].children[0].state.state.file,"Study.md");
+  assert.ok(calls.indexOf("undock_all") < calls.lastIndexOf("change"));
+  assert.equal(leaves.length,0);
+});
+
+test("reserve exact document titles first, never reuse handles or guess between ambiguous windows",()=>{
+  const {api}=setup();
+  const slots=["Old","Doc"].map(title=>({processName:"WINWORD",title}));
+  const matches=api.matchWorkspaceWindows(slots,[win,{...win,hwnd:"44",title:"New title"}]);
+  assert.equal(matches.get(slots[1]).hwnd,"42");
+  assert.equal(matches.get(slots[0]).hwnd,"44");
+  assert.equal(api.matchWorkspaceWindows(slots,[win,win]).size,1);
+  assert.equal(api.matchWorkspaceWindows([slots[0]],[win,{...win,hwnd:"44"}]).size,0);
+  assert.equal(api.matchWorkspaceWindows(slots,[{...win,title:"Other"}]).size,0);
+  assert.equal(api.matchWorkspaceWindows(slots,[{...win,className:"SplashScreen"}]).size,0);
+});
+
+test("missing app stays in its slot until explicit launch and never steals an existing document",async()=>{
+  const {plugin,leaves,windows,launches,useLayout,study}=layoutFixture();
+  leaves[0].view.dockedHwnd="43";
+  await plugin.saveWorkspace("Office");
+  useLayout(study);
+  windows.pop();
+  await plugin.restoreWorkspace(plugin.workspaceBook.items[0]);
+  const view=leaves[0].view;
+  assert.equal(view.missingApp.path,exe);
+  assert.equal(launches.length,0);
+  assert.equal(leaves[1].view.dockedHwnd,"42");
+  windows.length=0;
+  let selected, polls=0;
+  view.dockWindow=async hwnd=>{selected=hwnd;};
+  plugin.workspaceWindows=async()=>polls++ ? [{...win,hwnd:"88",title:"New document"}] : [];
+  await plugin.activateOrTogglePinnedApp({...view.missingApp,workspaceSlot:true},null,view);
+  assert.equal(launches.length,1);
+  assert.equal(selected,"88");
+});
+
+test("failed release and full storage leave the current layout and docked HWND intact",async()=>{
+  const {plugin,leaves,storage,calls}=layoutFixture();
+  await plugin.saveWorkspace("Office");
+  const snapshot=plugin.workspaceBook.items[0];
+  leaves[0].view.dockedHwnd="43";
+  plugin.bridge.send=async()=>({ok:false});
+  await assert.rejects(plugin.restoreWorkspace(snapshot),/释放/);
+  assert.equal(plugin.workspaceBook.backup,null);
+  storage.setItem=()=>{throw Error("Quota exceeded");};
+  await assert.rejects(plugin.restoreWorkspace(snapshot),/存储/);
+  assert.equal(leaves[0].view.dockedHwnd,"43");
+  assert.ok(!calls.includes("change"));
+  assert.equal(plugin.restoringWorkspace,false);
+});
+
+test("layout application failure rolls back the prior note and disables startup retry",async()=>{
+  const {plugin,ws,study,useLayout}=layoutFixture();
+  await plugin.saveWorkspace("Office");
+  plugin.workspaceBook.startup=true;
+  useLayout(study);
+  const change=ws.changeLayout;
+  let attempts=0;
+  ws.changeLayout=async layout=>{if(!attempts++)throw Error("layout unavailable");await change(layout);};
+  await assert.rejects(plugin.restoreWorkspace(plugin.workspaceBook.items[0]),/已返回/);
+  assert.equal(attempts,2);
+  assert.equal(plugin.workspaceBook.startup,false);
+  assert.equal(ws.getLayout().main.children[0].children[0].state.state.file,"Study.md");
+});
+
+test("startup restoration is opt-in, layout-ready only and never repeats on plugin reload",async()=>{
+  const {plugin,ws}=layoutFixture();
+  let ready,restored;
+  ws.onLayoutReady=fn=>{ready=fn;};
+  plugin.registerWorkspaceStartup(true);
+  assert.equal(ready,undefined);
+  await plugin.saveWorkspace("Office");
+  plugin.workspaceBook.startup=true;
+  plugin.registerWorkspaceStartup(false);
+  assert.equal(ready,undefined);
+  plugin.restoreWorkspace=async item=>{restored=item.name;};
+  plugin.registerWorkspaceStartup(true);
+  assert.equal(restored,undefined);
+  ready();
+  assert.equal(restored,"Office");
+});
+
+test("workspace names, updates and deletion preserve the current default",async()=>{
+  const {plugin,useLayout,study}=layoutFixture();
+  await plugin.saveWorkspace("Office");
+  useLayout(study);
+  await plugin.saveWorkspace("Study");
+  plugin.workspaceBook.startup=true;
+  assert.throws(()=>plugin.editWorkspace(plugin.workspaceBook.items[0],"Office"),/已存在/);
+  plugin.editWorkspace(plugin.workspaceBook.items[0],"Research");
+  assert.equal(plugin.workspaceBook.last,"Research");
+  await plugin.saveWorkspace("Research");
+  assert.equal(plugin.workspaceBook.items.length,2);
+  plugin.editWorkspace(plugin.workspaceBook.items[0],null);
+  plugin.readWorkspaces();
+  assert.equal(plugin.workspaceBook.startup,false);
+  assert.equal(plugin.workspaceBook.items[0].name,"Office");
+});
+
+test("corrupt snapshots and concurrent operations cannot replace a layout",async()=>{
+  const {plugin,local,calls}=layoutFixture();
+  await plugin.saveWorkspace("Office");
+  const item=plugin.workspaceBook.items[0];
+  plugin.activating.add("winword");
+  await assert.rejects(plugin.restoreWorkspace(item),/当前操作/);
+  plugin.activating.clear();
+  await assert.rejects(plugin.restoreWorkspace({layout:{}}),/读取/);
+  local.set(plugin.workspaceKey,"invalid JSON");
+  plugin.readWorkspaces();
+  await assert.rejects(plugin.saveWorkspace("Attempt"),/读取/);
+  assert.equal(local.get(plugin.workspaceKey),"invalid JSON");
+  assert.equal(calls.length,0);
 });
