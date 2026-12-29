@@ -30,7 +30,9 @@
 
 /* Empty / Selector State */
 .window-docker-container {
-  max-width: 480px;
+  max-width: 520px;
+  overflow-y: auto;
+  box-sizing: border-box;
   width: calc(100% - 32px);
   max-height: calc(100% - 32px);
   display: flex;
@@ -211,7 +213,7 @@
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  flex: 1;
+  flex: 0 0 auto;
 }
 
 .window-docker-list-toolbar {
@@ -222,6 +224,7 @@
 }
 
 .window-docker-search-input {
+  min-width: 0;
   flex: 1;
   height: 28px;
   font-size: var(--font-ui-smaller, 12px);
@@ -250,7 +253,8 @@
 }
 
 .window-docker-window-items {
-  max-height: 220px;
+  min-height: 108px;
+  max-height: 300px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -406,4 +410,52 @@
 
 .window-docker-pin-setting input[type="text"] {
   width: 10em;
+}
+
+/* Launcher filters and results */
+.window-docker-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.window-docker-filters .window-docker-filter {
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 12px);
+  padding: 3px 7px;
+  min-height: 24px;
+  height: auto;
+  border-radius: var(--radius-s, 4px);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.window-docker-filters .window-docker-filter:hover {
+  background: var(--background-modifier-hover);
+}
+
+.window-docker-filters .window-docker-filter[aria-pressed="true"] {
+  color: var(--text-on-accent);
+  background: var(--interactive-accent);
+}
+
+.window-docker-scan-status {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 12px);
+}
+
+.window-docker-scan-status:empty {
+  display: none;
+}
+
+
+.window-docker-window-item,
+.window-docker-window-items > button {
+  flex-shrink: 0;
+}
+
+.window-docker-window-item-actions .window-docker-mini-btn svg {
+  width: 14px;
+  height: 14px;
 }

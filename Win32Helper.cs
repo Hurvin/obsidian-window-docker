@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using Microsoft.Win32;
 
 namespace ObsidianWindowDocker
 {
@@ -791,6 +792,103 @@ namespace ObsidianWindowDocker
             }
         }
 
+        // Read shortcuts on a separate STA thread. Never execute a shortcut or its arguments.
+        static void AddDesktopApp(Dictionary<string, string> apps, string file, string label)
+        {
+            if (String.IsNullOrWhiteSpace(file)) return;
+            file = Environment.ExpandEnvironmentVariables(file.Trim().Trim('"'));
+            if (file.Length < 7 || !Char.IsLetter(file[0]) || file[1] != ':' || file[2] != '\\' ||
+                !file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return;
+            file = Path.GetFullPath(file);
+            string name = Path.GetFileNameWithoutExtension(file);
+            string lower = name.ToLowerInvariant();
+            if (lower == "obsidian" || lower == "update" || lower == "setup" ||
+                lower.StartsWith("unins") || lower == "msiexec" || lower == "rundll32" ||
+                lower == "applicationframehost" || lower == "wscript" || lower == "cscript" ||
+                lower == "cmd" || lower == "powershell" || lower == "mshta" ||
+                apps.ContainsKey(file) || !File.Exists(file)) return;
+            apps.Add(file, String.IsNullOrWhiteSpace(label) ? name : label);
+        }
+
+        static void ReadStartMenu(Dictionary<string, string> apps, object shell, string folder)
+        {
+            if (String.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+            try
+            {
+                foreach (string link in Directory.GetFiles(folder, "*.lnk"))
+                {
+                    object shortcut = null;
+                    try
+                    {
+                        shortcut = shell.GetType().InvokeMember("CreateShortcut",
+                            System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { link });
+                        string target = (string)shortcut.GetType().InvokeMember("TargetPath",
+                            System.Reflection.BindingFlags.GetProperty, null, shortcut, null);
+                        string args = (string)shortcut.GetType().InvokeMember("Arguments",
+                            System.Reflection.BindingFlags.GetProperty, null, shortcut, null);
+                        if (!String.IsNullOrWhiteSpace(args)) continue;
+                        AddDesktopApp(apps, target, Path.GetFileNameWithoutExtension(link));
+                    }
+                    catch (Exception) { /* Ignore individual inaccessible or broken links. */ }
+                    finally { if (shortcut != null) Marshal.ReleaseComObject(shortcut); }
+                }
+                foreach (string sub in Directory.GetDirectories(folder))
+                {
+                    if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) == 0)
+                        ReadStartMenu(apps, shell, sub);
+                }
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+        }
+
+        static string InstalledAppsJson()
+        {
+            var apps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            object shell = null;
+            try
+            {
+                shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                ReadStartMenu(apps, shell, Environment.GetFolderPath(Environment.SpecialFolder.Programs));
+                ReadStartMenu(apps, shell, Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms));
+            }
+            catch (Exception) { /* WSH may be disabled by the administrator. */ }
+            finally { if (shell != null) Marshal.ReleaseComObject(shell); }
+
+            foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                try
+                {
+                    using (var root = RegistryKey.OpenBaseKey(hive, view))
+                    using (var paths = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"))
+                    {
+                        if (paths == null) continue;
+                        foreach (string entry in paths.GetSubKeyNames())
+                        {
+                            try
+                            {
+                                using (var key = paths.OpenSubKey(entry))
+                                    if (key != null) AddDesktopApp(apps, key.GetValue("") as string, null);
+                            }
+                            catch (Exception) { }
+                        }
+                    }
+                }
+                catch (Exception) { /* Continue with the other registry views. */ }
+            }
+
+            var result = new StringBuilder("[");
+            foreach (var app in apps)
+            {
+                if (result.Length > 1) result.Append(',');
+                result.AppendFormat("{{\"label\":\"{0}\",\"path\":\"{1}\",\"processName\":\"{2}\"}}",
+                    EscapeJson(app.Value), EscapeJson(app.Key), EscapeJson(Path.GetFileNameWithoutExtension(app.Key)));
+            }
+            return result.Append(']').ToString();
+        }
+
+
         static void HandleCommand(string json)
         {
             string id = GetJsonString(json, "id");
@@ -805,6 +903,24 @@ namespace ObsidianWindowDocker
                     string titleHint = GetJsonString(json, "title");
                     IntPtr found = FindObsidianWindow((uint)pid, (uint)ppid, titleHint);
                     SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":true,\"hwnd\":\"{1}\"}}", EscapeJson(id), found.ToInt64()));
+                }
+                else if (cmd == "installed_apps")
+                {
+                    Thread scan = new Thread(() =>
+                    {
+                        try
+                        {
+                            SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":true,\"apps\":{1}}}",
+                                EscapeJson(id), InstalledAppsJson()));
+                        }
+                        catch (Exception)
+                        {
+                            SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":false}}", EscapeJson(id)));
+                        }
+                    });
+                    scan.IsBackground = true;
+                    scan.SetApartmentState(ApartmentState.STA);
+                    scan.Start();
                 }
                 else if (cmd == "window_path")
                 {

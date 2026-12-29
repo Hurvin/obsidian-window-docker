@@ -26,7 +26,13 @@
 - **Safe Restoration**:
   - Closing the tab, clicking "Undock", or exiting Obsidian automatically restores all docked windows back to the Windows desktop with their original window styles and positions.
 
-### Pinned apps in 1.1.0
+### Application search in 1.2.0
+
+Open an empty Window Docker tab and search by app name, process, ribbon nickname or window title. Filter by **Docked** to switch tabs, **Running** to dock a specific desktop window, or **Installed** to launch in the current container. Press Enter for a single match. The pin button adds or removes a ribbon shortcut without launching the app.
+
+The background scan reads local EXEs from user and shared Start menus and Windows App Paths. It skips links requiring arguments and does not crawl disks. Store-only apps, portable tools without registered entries and programs with custom launchers may require manual capture. Installed means no matching dockable window is currently listed. Refresh rescans the catalog, otherwise it is cached in memory for five minutes.
+
+### Pinned apps
 
 Click a ribbon shortcut to switch to an existing tab, dock a running window, or launch the saved executable. Window Docker waits up to 20 seconds for a stable window. Repeated clicks during startup share the same attempt.
 
@@ -36,13 +42,27 @@ Only local EXE files are launched, without arguments. Browser tabs, Store apps a
 
 ### How the Native Win32 Helper Works (Zero External Dependencies)
 
-Upon first launch, the plugin extracts its embedded helper as `Win32Helper-1.1.0.cs` and compiles `Win32Helper-1.1.0.exe` locally using the standard Windows built-in .NET Framework C# compiler (`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`). All C# source code is 100% open-source and included in [`Win32Helper.cs`](./Win32Helper.cs).
+Upon first launch, the plugin extracts its embedded helper as `Win32Helper-1.2.0.cs` and compiles `Win32Helper-1.2.0.exe` locally using the standard Windows built-in .NET Framework C# compiler (`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`). All C# source code is 100% open-source and included in [`Win32Helper.cs`](./Win32Helper.cs).
 
 ---
 
 ## ✨ 核心功能（中文说明）
 
 将 Windows 电脑上的**任意外部桌面窗口**（如 **微信 WeChat**、**FlClash**、**Edge 浏览器**、**ChatGPT**、**Antigravity**、**QQ**、终端、播放器等）直接拖拽或固定到 **Obsidian 的标签页（Tab）与左右侧边栏**中，像原生 Obsidian 标签页一样支持分屏、标签页切换、侧边栏折叠与自动尺寸同步。
+
+### 1.2.0 应用搜索
+
+在空白容器中输入应用名、进程名、功能区别名或窗口标题。只有一条匹配结果时，可按回车执行操作。
+
+| 筛选 | 操作 |
+| --- | --- |
+| 已嵌入 | 切换到对应标签页，必要时恢复最小化窗口 |
+| 运行中 | 选中具体的桌面窗口，嵌入当前容器 |
+| 已安装 | 启动程序并等待主窗口，或只点击图钉添加到功能区 |
+
+“已安装”表示当前列表中没有匹配的可嵌入窗口。后台扫描当前用户和公共开始菜单，以及 Windows 的 App Paths 注册项。结果在内存中缓存 5 分钟，点击刷新可重新扫描。仅收录可直接启动的本机 EXE，跳过带参数的快捷方式。商店应用、未注册的便携程序和特殊启动器可能需要先手动打开再捕获。
+
+### 窗口管理
 
 1. **像原生标签页一样管理外部窗口**：
    - **支持分屏与多标签页并发固定**：切换到其他笔记标签页时，被固定的外部窗口会自动隐藏；切回该标签页时自动显示并对齐尺寸。

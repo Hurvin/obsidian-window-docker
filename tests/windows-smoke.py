@@ -10,7 +10,7 @@ import time
 user = ct.windll.user32
 user.SetProcessDPIAware()
 root = Path(__file__).resolve().parents[1]
-helper = root / "Win32Helper-1.1.0.exe"
+helper = root / "Win32Helper-1.2.0.exe"
 if sys.argv[1:]:
     import tkinter as tk
     win = tk.Tk()
@@ -47,6 +47,12 @@ try:
     proc = subprocess.Popen([helper], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             text=True, encoding="utf-8")
     children.append(proc)
+    apps = send("installed_apps")["apps"]
+    paths = [a["path"].lower() for a in apps]
+    assert len(set(paths)) == len(paths)
+    assert all(Path(f).is_absolute() and f.endswith(".exe") and not f.startswith("\\") for f in paths)
+    assert all(a["label"] and a["processName"] for a in apps)
+    print("PASS desktop catalog:", len(apps), "unique EXEs")
     exe = send("window_path", hwnd=str(target))["path"]
     assert Path(exe).samefile(sys.executable), exe
     assert send("file_icon", path=exe)["png"].startswith("iVBOR")

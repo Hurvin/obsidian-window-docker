@@ -33,7 +33,7 @@ function setup() {
       return require(name);
     }
   };
-  vm.runInNewContext(source, context);
+  vm.runInNewContext(source + "\nthis.rows = launcherRows;", context);
   const plugin = new context.module.exports();
   Object.assign(plugin, {
     pathPrefix: "test:", activating: new Set(), pinnedRibbonEls: new Map(),
@@ -44,7 +44,7 @@ function setup() {
     saveSettings() {}, refreshRibbonIcons() {},
     openNewWindowDockerLeaf: async right => ({view:{dockWindow: hwnd => docked.push([hwnd, right])}})
   });
-  return { plugin, notices, launches, docked, leaves, revealed, local };
+  return { rows: context.rows, plugin, notices, launches, docked, leaves, revealed, local };
 }
 
 test("release contains current C# helper", () => {
@@ -129,4 +129,110 @@ test("window enumeration failure never triggers launch", async () => {
   await plugin.activateOrTogglePinnedApp(word);
   assert.equal(launches.length,0);
   assert.match(notices[0],/窗口列表/);
+});
+
+const installed = { ...word, label: "Microsoft Word", path: exe };
+const excel = { label:"Excel", processName:"EXCEL", path:"C:\\Apps\\Excel.exe" };
+
+test("catalog keeps individual windows but suppresses duplicate launches", () => {
+  const {rows} = setup();
+  const leaves = [{view:{dockedHwnd:"42", dockedProcess:"WINWORD", dockedTitle:"Doc"}}];
+  const desktop = [win, {...win, hwnd:"43", title:"Budget"}, {...win, hwnd:"44", title:"Memo"}];
+  const result = rows(leaves,desktop,[installed,excel],[],"");
+  assert.deepEqual(Array.from(result,r => r.state),["docked","running","running","installed"]);
+  assert.deepEqual(Array.from(result,r => r.hwnd),["42","43","44",undefined]);
+  assert.equal(rows(leaves,desktop,[installed],[],"microsoft memo")[0].hwnd,"44");
+  assert.equal(rows(leaves,desktop,[installed],[{...word,label:"写作"}],"写作").length,3);
+  assert.equal(rows([],[],[installed],[],"winword.exe").length,1);
+  assert.equal(rows([],[],[installed],[],"missing").length,0);
+});
+
+test("separate browser profile windows retain their own keys", () => {
+  const {rows} = setup();
+  const browser = {processName:"msedge",hwnd:"32",title:"ChatGPT - Microsoft Edge"};
+  const edge = {processName:"msedge",label:"Microsoft Edge",path:"C:\\Apps\\msedge.exe"};
+  assert.deepEqual(Array.from(rows([],[browser],[edge],[],""),r=>r.appKey),["chatgpt","edge"]);
+});
+
+test("concurrent scans share a request, validate paths and support forced refresh", async () => {
+  const {plugin} = setup();
+  let scans = 0;
+  plugin.bridge.send = async cmd => {
+    assert.equal(cmd,"installed_apps");
+    scans++;
+    return {ok:true,apps:[installed,{...installed,path:exe.toUpperCase()}, {...excel,path:"\\\\server\\x.exe"},excel]};
+  };
+  const [a,b] = await Promise.all([plugin.installedApps(),plugin.installedApps()]);
+  assert.equal(a,b);
+  assert.equal(a.length,2);
+  assert.equal(await plugin.installedApps(),a);
+  assert.equal(scans,1);
+  await plugin.installedApps(true);
+  assert.equal(scans,2);
+});
+
+test("failed scan is retryable and does not disable window enumeration", async () => {
+  const {plugin} = setup();
+  plugin.bridge.send = async cmd => cmd === "installed_apps" ? {ok:false} : {ok:true,windows:[win]};
+  await assert.rejects(plugin.installedApps());
+  assert.equal(await plugin.findAvailableWindowByProcess("WINWORD"),win);
+  plugin.bridge.send = async () => ({ok:true, apps:[installed]});
+  assert.equal((await plugin.installedApps()).length,1);
+});
+
+test("pin and unpin an installed program without starting or syncing its path", async () => {
+  const {plugin,launches,local} = setup();
+  plugin.settings.pinnedApps=[];
+  const pin = {...word,executable:exe,location:"right"};
+  await plugin.togglePinAppToRibbon(pin);
+  assert.equal(plugin.launchPath("winword"),exe);
+  assert.equal(plugin.settings.pinnedApps[0].location,"right");
+  assert.equal(JSON.stringify(plugin.settings).includes("Office Apps"),false);
+  await plugin.togglePinAppToRibbon(pin);
+  assert.equal(local.size,0);
+  assert.equal(plugin.settings.pinnedApps.length,0);
+  assert.equal(launches.length,0);
+});
+
+test("unpinning is unnecessary for a one-off launch into the selected view", async () => {
+  const {plugin,launches,local,docked} = setup();
+  plugin.settings.pinnedApps=[];
+  const matches=[null,win,win];
+  plugin.findAvailableWindowByProcess=async()=>matches.shift();
+  const received=[];
+  const view={dockWindow:hwnd=>received.push(hwnd)};
+  await plugin.activateOrTogglePinnedApp(installed,null,view);
+  assert.deepEqual(received,["42"]);
+  assert.equal(launches.length,1);
+  assert.equal(local.size,0);
+  assert.equal(plugin.settings.pinnedApps.length,0);
+  assert.equal(docked.length,0);
+  assert.equal(view.launchPending,false);
+});
+
+test("closing or filling source view during startup cancels docking", async () => {
+  for (const change of [{closed:true},{dockedHwnd:"77"},{isPicking:true}]) {
+    const {plugin,docked} = setup();
+    const view={dockWindow:()=>docked.push("unexpected")};
+    let calls=0;
+    plugin.findAvailableWindowByProcess=async()=>{
+      if (!calls++) return null;
+      Object.assign(view,change);
+      return win;
+    };
+    await plugin.activateOrTogglePinnedApp(installed,null,view);
+    assert.equal(docked.length,0);
+    assert.equal(view.launchPending,false);
+  }
+});
+
+test("stale catalog rechecks running windows and never starts a missing target",async()=>{
+  const {plugin,launches,notices}=setup();
+  let selected;
+  const view={dockWindow:hwnd=>{selected=hwnd;}};
+  await plugin.activateOrTogglePinnedApp(installed,null,view);
+  assert.equal(selected,"42");
+  await plugin.activateOrTogglePinnedApp({...excel,appKey:"excel"},null,view);
+  assert.equal(launches.length,0);
+  assert.match(notices[0],/失效/);
 });
