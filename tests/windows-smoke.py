@@ -11,7 +11,7 @@ import tempfile
 user = ct.windll.user32
 user.SetProcessDPIAware()
 root = Path(__file__).resolve().parents[1]
-helper = root / "Win32Helper-1.4.0.exe"
+helper = root / "Win32Helper-2.0.0.exe"
 if sys.argv[1:]:
     import tkinter as tk
     win = tk.Tk()

@@ -149,6 +149,122 @@ const fs=require("node:fs"), assert=require("node:assert/strict");
  await page.getByText("a",{exact:true}).dragTo(page.getByText("c",{exact:true}));
  assert.deepEqual(await page.evaluate(()=>plugin.settings.pinnedApps.map(p=>p.appKey)),["b","c","a"]);
  console.log("PASS four languages, equal-title group selection, drag sorting");
+ await page.setViewportSize({width:800,height:520});
+ await page.evaluate(async()=>{
+   document.body.replaceChildren();
+   const aside=document.body.createDiv();
+   aside.style.cssText="width:245px;height:380px";
+   const explorer=aside.createDiv({text:"File explorer"});
+   explorer.style.height="100px";
+   const content=aside.createDiv({cls:"view-content"});
+   content.style.height="280px";
+   const root=document.body.createDiv();
+   root.innerHTML='<div class="workspace-tabs"><div class="workspace-tab-header-container"><div class="workspace-tab-header-container-inner">main</div><button>+</button></div></div><div class="workspace-tabs mod-stacked"><div class="workspace-tab-header-container"><div class="workspace-tab-header-container-inner">stacked</div></div></div>';
+   const ws=plugin.app.workspace;
+   ws.rootSplit={containerEl:root};
+   ws.leftSplit={containerEl:aside,collapsed:false,collapse(){this.collapsed=true;aside.hidden=true;plugin.desktop.schedule();},
+     expand(){this.collapsed=false;aside.hidden=false;plugin.desktop.schedule();}};
+   ws.rightSplit={};
+   const leaves=[];
+   function add(id,type,title,side=ws.rootSplit){
+     const leaf={id,getRoot:()=>side,pinned:id==="one",getViewState:()=>({pinned:leaf.pinned}),
+       on(event,fn){this.pinHandler=fn;return fn;},offref(){this.pinHandler=null;},
+       view:{getViewType:()=>type,getDisplayText:()=>title},
+       detach(){leaf.view.onClose?.();leaves.splice(leaves.indexOf(leaf),1);plugin.desktop.schedule();}};
+     leaves.push(leaf);
+     return leaf;
+   }
+   const file=window.testFile=add("one","markdown","Notes");
+   file.view.file={path:"Reports/Notes.md"};
+   add("two","markdown","Notes").view.file={path:"Planning/Notes.md"};
+   add("web","webviewer","A very long web viewer tab with a long name");
+   const app=add("doc","window-docker-view","Budget",ws.rightSplit);
+   Object.assign(app.view,{isMinimizedByUser:true,dockedProcess:"EXCEL",
+     restoreFromMinimized(){this.isMinimizedByUser=false;events.push("restore minimized");plugin.desktop.schedule();}});
+   ws.getLeavesOfType=t=>leaves.filter(l=>l.view.getViewType()===t);
+   ws.iterateAllLeaves=f=>leaves.forEach(f);
+   ws.activeLeaf=file;
+   ws.revealLeaf=async leaf=>{if(leaf.isDeferred)throw Error("unexpected load");};
+   ws.setActiveLeaf=leaf=>{ws.activeLeaf=leaf;plugin.desktop.schedule();};
+   ws.getLeftLeaf=split=>{
+     if(!split) throw Error("must preserve file explorer");
+     const leaf=add("pane","empty","",ws.leftSplit);
+     leaf.setViewState=async state=>{
+       leaf.view=new WindowTabsView(leaf,plugin);
+       Object.assign(leaf.view,{leaf,contentEl:content});
+       await leaf.view.onOpen();
+     };
+     return leaf;
+   };
+   plugin.desktop=new DesktopLayout(plugin);
+   plugin.settings.hideHorizontal=true;
+   await plugin.desktop.configure("verticalTabs",true);
+ });
+ const rail=page.locator(".wd-tabs");
+ const rows=rail.locator(".wd-tab-row");
+ assert.equal(await rows.count(),4);
+ assert.equal(await rows.first().locator(".wd-tab-close").count(),0);
+ await page.evaluate(()=>{testFile.pinned=false;testFile.pinHandler();});
+ await rows.first().locator(".wd-tab-close").waitFor({state:"attached"});
+ await page.evaluate(()=>{testFile.pinned=true;testFile.pinHandler();});
+ await rows.first().locator(".wd-tab-pin").waitFor({state:"attached"});
+ assert.equal(await page.getByText("main",{exact:true}).isVisible(),false);
+ assert.ok(await page.getByText("stacked",{exact:true}).isVisible());
+ assert.ok(await page.getByText("+",{exact:true}).isVisible());
+ const filter=rail.locator("input");
+ for(const [lang,placeholder] of [["en","Search tabs"],["de","Tabs suchen"],["ja","タブを検索"],["zh","搜索标签页"]]){
+   await page.evaluate(async code=>{
+     window.lang(code);
+     await plugin.desktop.panes[0].view.onClose();
+     await plugin.desktop.panes[0].view.onOpen();
+   },lang);
+   assert.equal(await filter.getAttribute("placeholder"),placeholder);
+   assert.ok(await rail.evaluate(el=>[el,...el.querySelectorAll(".wd-tab-row,.wd-tab-tools,.wd-tab-list")].every(e=>e.scrollWidth<=e.clientWidth+1)));
+ }
+ await filter.fill("planning");
+ assert.equal(await rows.count(),1);
+ await filter.press("Enter");
+ assert.equal(await page.evaluate(()=>plugin.app.workspace.activeLeaf.id),"two");
+ await filter.fill("excel");
+ await rail.locator(".wd-tab-link").click();
+ assert.equal(await page.evaluate(()=>events.at(-1)),"restore minimized");
+ await filter.fill("");
+ await rows.nth(2).hover();
+ await rows.nth(2).locator(".wd-tab-close").click();
+ await page.waitForFunction(()=>document.querySelectorAll(".wd-tab-row").length===3);
+ const pin=rail.locator(".wd-tab-tools button").first();
+ await pin.click();
+ await page.mouse.move(640,200);
+ await rail.waitFor({state:"hidden"});
+ await page.mouse.move(4,120);
+ await rail.waitFor({state:"visible"});
+ await filter.focus();
+ await page.mouse.move(580,200);
+ await page.waitForTimeout(520);
+ assert.ok(await rail.isVisible(),"typing keeps the panel open");
+ await filter.blur();
+ await page.mouse.move(35,100);
+ await page.mouse.down();
+ await page.mouse.move(610,200);
+ await page.waitForTimeout(520);
+ assert.ok(await rail.isVisible(),"dragging keeps the panel open");
+ await page.mouse.up();
+ await pin.click();
+ await page.mouse.move(680,240);
+ await page.waitForTimeout(520);
+ assert.ok(await rail.isVisible(),"pin keeps the panel open");
+ await rail.locator(".wd-tab-tools button").nth(1).click();
+ await page.mouse.move(720,225);
+ await rail.waitFor({state:"hidden"});
+ await page.evaluate(()=>plugin.desktop.toggleFocus());
+ await rail.waitFor({state:"visible"});
+ assert.equal(await page.evaluate(()=>plugin.desktop.panes.length),1);
+ await page.evaluate(()=>plugin.desktop.configure("verticalTabs",false));
+ assert.ok(await page.getByText("main",{exact:true}).isVisible());
+ assert.ok(await page.getByText("File explorer",{exact:true}).isVisible());
+ assert.equal(await page.evaluate(()=>plugin.desktop.doc),null);
+ assert.equal(await page.evaluate(()=>testFile.pinHandler),null);
+ console.log("PASS vertical tabs: four locales, narrow panel, duplicate notes, search, minimize, close, keyboard, hover, typing, drag, pin and focus restoration");
  assert.deepEqual(errors,[]);
  console.log("PASS Chromium launcher: state counts, switch, dock, pagination, filter, pin, launch, empty state, wide + sidebar widths");
  }finally{await browser.close()}

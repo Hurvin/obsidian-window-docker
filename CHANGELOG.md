@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0 · Vertical tabs and focus mode (unreleased)
+
+- Add an optional, resizable left sidebar pane for notes, web pages and external windows. Search by title, path or process. Switch to a minimized window or close a tab to return its app to Windows.
+- Add a temporary focus mode with a command and optional ribbon button. Reveal the sidebar at the left edge, pin it open, or keep the original horizontal tabs visible outside focus mode.
+- Preserve pinned tabs, standard window controls and saved sidebar preferences. Restore the original layout on exit and remove the navigation pane when disabled.
+- Keep existing settings, native docking, drag controls and local workspaces. Add Chinese, English, Japanese and German labels and regression checks.
+
+新增可选的垂直标签页和专注模式，支持搜索、切换、关闭标签、悬停展开与固定侧栏。升级默认保留原布局，退出专注模式后恢复此前的侧栏状态。包含 1.4.0 的本地工作区功能。
+
 ## 1.4.0 · Local workspaces (unreleased)
 
 - Save, rename, replace and delete named layouts with notes, tabs, split sizes, sidebars and external window preferences.

@@ -33,7 +33,7 @@ function setup() {
       return require(name);
     }
   };
-  vm.runInNewContext(source + "\nthis.rows = launcherRows; this.api = { useLanguage, tr, TEXT, groupWindows, WindowDockerView, layoutSlots, matchWorkspaceWindows };", context);
+  vm.runInNewContext(source + "\nthis.rows = launcherRows; this.api = { DesktopLayout, openTabs, useLanguage, tr, TEXT, groupWindows, WindowDockerView, layoutSlots, matchWorkspaceWindows };", context);
   const plugin = new context.module.exports();
   Object.assign(plugin, {
     pathPrefix: "test:", activating: new Set(), pinnedRibbonEls: new Map(),
@@ -518,4 +518,155 @@ test("corrupt snapshots and concurrent operations cannot replace a layout",async
   await assert.rejects(plugin.saveWorkspace("Attempt"),/读取/);
   assert.equal(local.get(plugin.workspaceKey),"invalid JSON");
   assert.equal(calls.length,0);
+});
+
+function desktopFixture() {
+  const env = setup();
+  const {plugin,api} = env;
+  const ws = plugin.app.workspace;
+  const panes = [];
+  const calls = [];
+  const classes = new Set();
+  const root = { containerEl: {classList: {
+    toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
+    remove(name) { classes.delete(name); }
+  }}};
+  const left = {collapsed:true, expand(){this.collapsed=false;}, collapse(){this.collapsed=true;}};
+  Object.assign(ws, { rootSplit:root, leftSplit:left, rightSplit:{},
+    getLeavesOfType:type=>type==="window-docker-tabs"?panes:[],
+    async revealLeaf(leaf){assert.ok(panes.includes(leaf));left.expand();},
+    getLeftLeaf(split) {
+      assert.equal(split,true);
+      calls.push("split");
+      const leaf={getRoot:()=>left,detach(){calls.push("detach");panes.splice(panes.indexOf(leaf),1);},
+        async setViewState({type,active}){
+          assert.equal(active,false);
+          this.view={getViewType:()=>type,list:{isConnected:true,getClientRects:()=>[{}]},render(){}};
+        }};
+      panes.push(leaf);
+      return leaf;
+    }
+  });
+  const desktop=plugin.desktop=new api.DesktopLayout(plugin);
+  return {...env,ws,panes,calls,classes,left,desktop};
+}
+
+test("upgrade keeps legacy settings and does not change the default layout", async () => {
+  const {plugin,desktop,calls,classes,left}=desktopFixture();
+  plugin.loadData=async()=>({pinnedApps:[word],defaultMode:"child",enableDragOut:false,verticalTabs:"false"});
+  await plugin.loadSettings();
+  await desktop.apply();
+  assert.equal(plugin.settings.pinnedApps[0].label,"Word");
+  assert.equal(plugin.settings.defaultMode,"child");
+  assert.equal(plugin.settings.enableDragOut,false);
+  for (const key of ["verticalTabs","autoHide","focusRibbon"]) assert.equal(plugin.settings[key],false);
+  assert.deepEqual(calls,[]);
+  assert.equal(classes.size,0);
+  assert.equal(left.collapsed,true);
+});
+
+test("focus mode is temporary, reuses a pane and restores the prior sidebar", async () => {
+  const {plugin,desktop,calls,classes,left,panes}=desktopFixture();
+  const before=JSON.stringify(plugin.settings);
+  await desktop.toggleFocus();
+  assert.equal(left.collapsed,false);
+  assert.ok(classes.has("wd-hide-tabs"));
+  await desktop.apply();
+  assert.equal(panes.length,1);
+  await desktop.togglePin();
+  assert.equal(desktop.autoHide,false);
+  await desktop.toggleFocus();
+  assert.equal(left.collapsed,true);
+  assert.equal(classes.size,0);
+  assert.equal(JSON.stringify(plugin.settings),before);
+  assert.deepEqual(calls,["split","detach"]);
+});
+
+test("focus respects independent vertical tab preferences and cleans up after manual closure", async()=>{
+  const {desktop,panes,calls,classes,left}=desktopFixture();
+  await desktop.configure("verticalTabs",true);
+  await desktop.configure("hideHorizontal",false);
+  assert.equal(classes.size,0);
+  await desktop.toggleFocus();
+  assert.ok(classes.has("wd-hide-tabs"));
+  await desktop.toggleFocus();
+  assert.equal(classes.size,0);
+  assert.deepEqual(calls,["split"]);
+  await desktop.configure("hideHorizontal",true);
+  assert.ok(classes.has("wd-hide-tabs"));
+  panes[0].detach();
+  desktop.update();
+  assert.equal(desktop.enabled,false);
+  assert.equal(classes.size,0);
+  assert.equal(left.collapsed,true);
+});
+
+test("an unavailable sidebar leaves horizontal tabs usable and layout restoration is guarded",async()=>{
+  const {plugin,desktop,ws,notices,classes}=desktopFixture();
+  ws.getLeftLeaf=()=>null;
+  plugin.restoringWorkspace=true;
+  await desktop.toggleFocus();
+  assert.equal(desktop.focus,false);
+  plugin.restoringWorkspace=false;
+  await desktop.toggleFocus();
+  assert.equal(desktop.focus,false);
+  assert.equal(classes.size,0);
+  assert.equal(notices.length,1);
+});
+
+test("vertical list preserves duplicate leaves and excludes sidebar tools and popouts",()=>{
+  const {ws,api}=desktopFixture();
+  const leaf=(root,type,title)=>({getRoot:()=>root,getDisplayText:()=>title,
+    view:{getViewType:()=>type},getViewState:()=>({state:{file:"Folder/Doc.md"},pinned:true})});
+  const a=leaf(ws.rootSplit,"markdown","Doc");
+  const b=leaf(ws.rootSplit,"markdown","Doc");
+  b.isDeferred=true;
+  const c=leaf(ws.rightSplit,"window-docker-view","Budget");
+  c.view.isMinimizedByUser=true;
+  const all=[leaf(ws.leftSplit,"file-explorer","Files"),a,b,c,leaf({},"markdown","Popout"),
+    leaf(ws.leftSplit,"window-docker-tabs","Tabs"),leaf(ws.rootSplit,"webviewer","Web")];
+  ws.iterateAllLeaves=fn=>all.forEach(fn);
+  const tabs=api.openTabs(ws);
+  assert.deepEqual(Array.from(tabs,t=>t.leaf),[a,b,c,all[6]]);
+  assert.equal(tabs[1].detail,"Folder/Doc.md");
+  assert.equal(tabs[1].pinned,true);
+  assert.equal(tabs[2].minimized,true);
+});
+
+test("a collapsed sidebar never advertises a Windows drop target, even during animation",()=>{
+  const {api,plugin,ws,left}=desktopFixture();
+  const v=new api.WindowDockerView({},plugin);
+  Object.assign(v,{app:plugin.app,leaf:{getRoot:()=>left},viewportEl:{
+    isConnected:true,getBoundingClientRect:()=>({width:300,height:500})}});
+  assert.equal(v.isViewportVisible(),false);
+  left.expand();
+  assert.equal(v.isViewportVisible(),true);
+  v.leaf.getRoot=()=>ws.rootSplit;
+  left.collapse();
+  assert.equal(v.isViewportVisible(),true);
+});
+
+test("plugin unload during focus removes only the navigation pane and restores the split", async()=>{
+  const {desktop,plugin,left,panes,classes,calls}=desktopFixture();
+  left.expand();
+  await desktop.toggleFocus();
+  left.collapse();
+  plugin.bridge=null;
+  plugin.overlayRafId=null;
+  await plugin.onunload();
+  assert.equal(panes.length,0);
+  assert.equal(classes.size,0);
+  assert.equal(left.collapsed,false);
+  assert.deepEqual(calls,["split","detach"]);
+});
+
+test("a workspace saved in focus mode retains the original sidebar preference", async()=>{
+  const {plugin,ws,desktop}=desktopFixture();
+  const layout={main:{type:"split",children:[{type:"leaf",state:{type:"empty"}}]},left:{type:"split",collapsed:true,children:[]}};
+  ws.getLayout=()=>layout;
+  desktop.focus=true;
+  desktop.beforeFocus=false;
+  const saved=await plugin.captureWorkspace("Test");
+  assert.equal(saved.layout.left.collapsed,false);
+  assert.equal(layout.left.collapsed,true);
 });

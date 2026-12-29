@@ -22,6 +22,21 @@ const LOCAL_EXE = /^[a-z]:\\[^:*?"<>|]+\.exe$/i;
 
 // Each row is Simplified Chinese, English, Japanese, German. Never translate identifiers.
 const TEXT = {
+  verticalTabs: ["垂直标签页", "Vertical tabs", "縦型タブ", "Vertikale Tabs"],
+  tabsHelp: ["在左侧新建可调高度的分栏，集中切换笔记、网页和外部窗口。", "Open a resizable section in the left sidebar for notes, web pages and apps.", "左サイドバーに高さを調整できるノート、ウェブ、アプリの一覧を表示します。", "Notizen, Webseiten und Apps in einem verstellbaren Bereich links anzeigen."],
+  toggleTabs: ["切换垂直标签页", "Toggle vertical tabs", "縦型タブの切り替え", "Vertikale Tabs umschalten"],
+  toggleFocus: ["切换专注模式", "Toggle focus mode", "集中モードの切り替え", "Fokusmodus umschalten"],
+  focusRibbon: ["在功能区显示专注模式按钮", "Show focus mode in the ribbon", "リボンに集中モードを表示", "Fokusmodus in der Symbolleiste anzeigen"],
+  focusHelp: ["临时开启垂直标签、隐藏顶部标签并自动收起左侧栏。再次点击可还原。", "Temporarily enable vertical tabs, hide horizontal tabs and auto-hide the sidebar. Click again to restore.", "一時的に縦型タブに切り替え、上部タブと左サイドバーを隠します。再度押すと元に戻ります。", "Vorübergehend vertikale Tabs und automatisches Ausblenden aktivieren. Erneut klicken, um die Ansicht wiederherzustellen."],
+  hideHorizontal: ["使用垂直标签时隐藏主区域横向标签", "Hide main tab headers with vertical tabs", "縦型タブ使用時にメイン領域の横タブを隠す", "Horizontale Tabs im Hauptbereich ausblenden"],
+  autoHide: ["自动收起左侧栏", "Auto-hide left sidebar", "左サイドバーを自動的に隠す", "Linke Seitenleiste automatisch ausblenden"],
+  hoverHelp: ["使用垂直标签时，将鼠标移到窗口左边缘展开侧栏，移出后自动收起。", "With vertical tabs, move to the left edge to reveal the sidebar. Move away to collapse it.", "縦型タブ使用時に左端にポインターを移動すると開き、離れると閉じます。", "Bei vertikalen Tabs öffnet der linke Fensterrand die Seitenleiste. Beim Verlassen schließt sie sich wieder."],
+  keepOpen: ["固定左侧栏", "Keep sidebar open", "左サイドバーを固定", "Seitenleiste offen halten"],
+  filterTabs: ["搜索标签页", "Search tabs", "タブを検索", "Tabs suchen"],
+  mainTabs: ["笔记与页面", "Notes and pages", "ノートとページ", "Notizen und Seiten"],
+  appTabs: ["外部窗口", "App windows", "外部ウィンドウ", "App-Fenster"],
+  closeTab: ["关闭标签页「{0}」", "Close tab “{0}”", "「{0}」タブを閉じる", "Tab „{0}“ schließen"],
+  tabError: ["无法打开垂直标签页，已保留原有标签栏。", "Could not open vertical tabs. The tab bar is still available.", "縦型タブを開けません。元のタブバーを引き続き使用できます。", "Vertikale Tabs konnten nicht geöffnet werden. Die Tab-Leiste bleibt verfügbar."],
   workspaces: ["工作区", "Workspaces", "ワークスペース", "Arbeitsbereiche"],
   workspaceHelp: ["保存当前笔记、分屏、侧栏和外部窗口布局。仅保存在本机。切换时应用继续运行。", "Save notes, splits, sidebars and app windows on this device. Switching layouts keeps apps running.", "ノート、分割、サイドバーとウィンドウの配置をこの端末に保存します。切り替えてもアプリは終了しません。", "Notizen, Aufteilung, Seitenleisten und Fenster lokal speichern. Apps laufen beim Wechsel weiter."],
   workspaceName: ["工作区名称", "Workspace name", "ワークスペース名", "Name des Arbeitsbereichs"],
@@ -393,6 +408,10 @@ const DEFAULT_SETTINGS = {
   enableDragToDock: true,
   enableDragOut: true,
   language: "auto",
+  verticalTabs: false,
+  hideHorizontal: true,
+  autoHide: false,
+  focusRibbon: false,
   autoReconnectByProcess: true,
   showMainRibbonIcon: true,
   pinnedApps: []
@@ -410,8 +429,8 @@ class Win32Bridge {
   }
 
   async start() {
-    const exePath = path.join(this.pluginDir, "Win32Helper-1.4.0.exe");
-    const csPath = path.join(this.pluginDir, "Win32Helper-1.4.0.cs");
+    const exePath = path.join(this.pluginDir, "Win32Helper-2.0.0.exe");
+    const csPath = path.join(this.pluginDir, "Win32Helper-2.0.0.cs");
 
     if (!fs.existsSync(csPath) && typeof EMBEDDED_WIN32_HELPER_CS === "string" && EMBEDDED_WIN32_HELPER_CS.length > 0) {
       try {
@@ -1129,6 +1148,7 @@ class WindowDockerView extends ItemView {
   }
 
   async renderViewportContent() {
+    this.plugin.desktop?.schedule();
     if (!this.viewportEl) return;
     this.refreshLauncher = null;
     this.viewportEl.removeClass("is-drop-target");
@@ -1703,6 +1723,8 @@ class WindowDockerView extends ItemView {
 
   isViewportVisible() {
     if (!this.viewportEl || !this.viewportEl.isConnected) return false;
+    const root = this.leaf?.getRoot?.();
+    if (root?.collapsed && (root === this.app.workspace.leftSplit || root === this.app.workspace.rightSplit)) return false;
     if (this.containerEl && this.containerEl.style.display === "none") return false;
     const rect = this.viewportEl.getBoundingClientRect();
     if (rect.width < 30 || rect.height < 30) return false;
@@ -1800,6 +1822,334 @@ class WindowDockerView extends ItemView {
   }
 }
 
+const VIEW_TYPE_TABS = "window-docker-tabs";
+
+// Keep leaf identity even for duplicate file names, titles and deferred views.
+function openTabs(ws) {
+  const tabs = [];
+  ws.iterateAllLeaves((leaf) => {
+    const root = leaf.getRoot();
+    const deferred = leaf.isDeferred ? leaf.getViewState() : null;
+    const type = deferred?.type || leaf.view?.getViewType?.();
+    if (type === VIEW_TYPE_TABS || (root !== ws.rootSplit &&
+      !(type === VIEW_TYPE_WINDOW_DOCKER && (root === ws.leftSplit || root === ws.rightSplit)))) return;
+    const app = type === VIEW_TYPE_WINDOW_DOCKER;
+    const file = leaf.view?.file?.path || deferred?.state?.file || "";
+    const title = leaf.getDisplayText?.() || leaf.view?.getDisplayText?.() || file || type;
+    tabs.push({ leaf, app, title, detail: file || leaf.view?.dockedProcess || "",
+      icon: leaf.view?.getIcon?.() || (app ? "app-window" : "file"),
+      minimized: app && leaf.view?.isMinimizedByUser, pinned: !!(deferred || leaf.getViewState?.())?.pinned });
+  });
+  return tabs;
+}
+
+class WindowTabsView extends ItemView {
+  constructor(leaf, plugin) {
+    super(leaf);
+    this.plugin = plugin;
+  }
+
+  getViewType() { return VIEW_TYPE_TABS; }
+  getDisplayText() { return tr("verticalTabs"); }
+  getIcon() { return "panel-left"; }
+
+  async onOpen() {
+    const el = this.contentEl;
+    el.empty();
+    el.addClass("wd-tabs");
+    const tools = el.createDiv({ cls: "wd-tab-tools" });
+    this.search = tools.createEl("input", { placeholder: tr("filterTabs"),
+      attr: { type: "search", "aria-label": tr("filterTabs") } });
+    this.search.oninput = () => this.render();
+    this.search.onkeydown = (event) => {
+      if (event.key === "Enter") this.list.querySelector(".wd-tab-link")?.click();
+    };
+    const button = (icon, label, action) => {
+      const b = tools.createEl("button", { cls: "clickable-icon", attr: { "aria-label": tr(label) } });
+      setIcon(b, icon);
+      b.onclick = action;
+      return b;
+    };
+    this.keep = button("pin", "keepOpen", () => this.plugin.desktop.togglePin());
+    this.focusButton = button("maximize", "toggleFocus", () => this.plugin.desktop.toggleFocus());
+    button("layout-dashboard", "workspaces", () => this.plugin.openWorkspaces());
+    this.tabListeners = new Map();
+    this.rows = null;
+    this.list = el.createDiv({ cls: "wd-tab-list" });
+    this.render();
+  }
+
+  async onClose() {
+    this.list = null;
+    this.rows = null;
+    for (const [leaf, ref] of this.tabListeners || []) leaf.offref(ref);
+    this.tabListeners?.clear();
+    this.plugin.desktop?.schedule();
+  }
+
+  render() {
+    if (!this.list) return;
+    const desktop = this.plugin.desktop;
+    const ws = this.plugin.app.workspace;
+    this.keep.setAttribute("aria-pressed", String(!desktop.autoHide));
+    this.focusButton.setAttribute("aria-pressed", String(desktop.focus));
+    const query = this.search.value.trim().toLowerCase();
+    const all = openTabs(ws);
+    // Pin changes do not necessarily trigger a workspace layout event.
+    const current = new Set(all.map(t => t.leaf));
+    for (const [leaf, ref] of this.tabListeners) {
+      if (current.has(leaf)) continue;
+      leaf.offref(ref);
+      this.tabListeners.delete(leaf);
+    }
+    for (const leaf of current) {
+      if (leaf.on && !this.tabListeners.has(leaf)) {
+        this.tabListeners.set(leaf, leaf.on("pinned-change", () => desktop.schedule()));
+      }
+    }
+    const tabs = all.filter(t => (t.title + " " + t.detail).toLowerCase().includes(query));
+    const active = ws.activeLeaf === this.leaf ? ws.getMostRecentLeaf?.(ws.rootSplit) : ws.activeLeaf;
+    // A focus or resize event between pointerdown and click must not replace the button.
+    if (this.rows?.length === tabs.length &&
+        tabs.every((tab, i) => Object.keys(tab).every(key => tab[key] === this.rows[i][key]))) {
+      for (const row of this.list.querySelectorAll(".wd-tab-row")) {
+        const selected = row.targetLeaf === active;
+        row.toggleClass("is-active", selected);
+        row.querySelector(".wd-tab-link").setAttribute("aria-current", String(selected));
+      }
+      return;
+    }
+    this.rows = tabs;
+    const scroll = this.list.scrollTop;
+    const focused = this.list.ownerDocument.activeElement;
+    const selected = focused?.closest(".wd-tab-row")?.targetLeaf;
+    this.list.empty();
+    if (!tabs.length) this.list.createDiv({ cls: "wd-tab-empty", text: tr("empty") });
+    for (const app of [false, true]) {
+      const group = tabs.filter(t => t.app === app);
+      if (!group.length) continue;
+      const header = this.list.createDiv({ cls: "wd-tab-group", text: tr(app ? "appTabs" : "mainTabs") });
+      header.createSpan({ text: String(group.length) });
+      for (const { leaf, title, icon, detail, minimized, pinned } of group) {
+        const row = this.list.createDiv({ cls: "wd-tab-row" });
+        row.targetLeaf = leaf;
+        row.toggleClass("is-active", leaf === active);
+        const label = minimized ? tr("minimized", title) : title;
+        const link = row.createEl("button", { cls: "wd-tab-link",
+          attr: { title: detail || label, "aria-label": tr("switchName", label), "aria-current": String(leaf === active) } });
+        setIcon(link.createSpan(), minimized ? "minus" : icon);
+        link.createSpan({ cls: "wd-tab-title", text: label });
+        link.onclick = async () => {
+          if (this.plugin.restoringWorkspace || this.plugin.unloading) return;
+          try {
+            await ws.revealLeaf(leaf);
+            if (this.plugin.restoringWorkspace || this.plugin.unloading) return;
+            if (!link.isConnected && !openTabs(ws).some(t => t.leaf === leaf)) return;
+            ws.setActiveLeaf(leaf, { focus: true });
+            if (app && leaf.view.isMinimizedByUser) await leaf.view.restoreFromMinimized();
+          } catch (error) { new Notice(tr("openError", title, error.message)); }
+        };
+        if (pinned) setIcon(row.createSpan({ cls: "wd-tab-pin" }), "pin");
+        else {
+          const close = row.createEl("button", { cls: "clickable-icon wd-tab-close", attr: { "aria-label": tr("closeTab", title) } });
+          setIcon(close, "x");
+          close.onclick = () => {
+            if (!this.plugin.restoringWorkspace && !this.plugin.unloading && !leaf.getViewState?.().pinned) leaf.detach();
+          };
+        }
+        if (selected === leaf) {
+          const restoreClose = focused.classList.contains("wd-tab-close") && !pinned;
+          (restoreClose ? row.querySelector(".wd-tab-close") : link).focus({ preventScroll: true });
+        }
+      }
+    }
+    this.list.scrollTop = scroll;
+  }
+}
+
+// Focus mode overrides preferences for this session only. Never rewrite a vault's
+// split sizes or replace a file explorer leaf to install the navigation pane.
+class DesktopLayout {
+  constructor(plugin) {
+    this.plugin = plugin;
+    this.ws = plugin.app.workspace;
+    this.focus = false;
+    this.onPointer = event => this.pointer(event);
+    this.onLeave = () => this.deferHide();
+    this.onDown = () => this.cancelHide();
+  }
+
+  get enabled() { return this.focus || this.plugin.settings.verticalTabs; }
+  get autoHide() { return this.focus ? !this.focusPinned : this.plugin.settings.autoHide; }
+  get panes() { return this.ws.getLeavesOfType(VIEW_TYPE_TABS); }
+
+  async toggleFocus() {
+    if (this.busy || this.plugin.restoringWorkspace) return;
+    if (!this.focus) {
+      this.beforeFocus = this.ws.leftSplit?.collapsed;
+      this.focusPinned = false;
+    }
+    this.focus = !this.focus;
+    await this.apply();
+    if (!this.focus && this.enabled) this.setCollapsed(this.beforeFocus);
+  }
+
+  async togglePin() {
+    if (this.focus) this.focusPinned = !this.focusPinned;
+    else {
+      this.plugin.settings.autoHide = !this.plugin.settings.autoHide;
+      await this.plugin.saveSettings();
+    }
+    this.update();
+    if (!this.autoHide) this.setCollapsed(false);
+  }
+
+  async configure(key, value) {
+    this.plugin.settings[key] = value;
+    if (key === "verticalTabs") this.focus = false;
+    await this.plugin.saveSettings();
+    await this.apply();
+  }
+
+  async apply() {
+    if (this.plugin.unloading || this.plugin.restoringWorkspace) return;
+    if (this.busy) { this.retry = true; return; }
+    this.busy = true;
+    let created;
+    try {
+      if (!this.enabled) {
+        this.dispose();
+        return;
+      }
+      const left = this.ws.leftSplit;
+      if (this.originalCollapsed === undefined) this.originalCollapsed = left?.collapsed;
+      let leaf = this.panes[0];
+      if (!leaf) {
+        leaf = created = this.ws.getLeftLeaf(true);
+        if (!leaf) throw new Error("Left sidebar unavailable");
+        await leaf.setViewState({ type: VIEW_TYPE_TABS, active: false });
+      }
+      if (this.plugin.unloading || this.plugin.restoringWorkspace) return;
+      if (leaf.isDeferred) await leaf.loadIfDeferred();
+      if (this.plugin.unloading || this.plugin.restoringWorkspace) return;
+      if (!leaf.view?.list) throw new Error("Tabs view unavailable");
+      if (created || this.focus) await this.ws.revealLeaf(leaf);
+      if (this.plugin.unloading || this.plugin.restoringWorkspace) return;
+      this.update();
+    } catch (error) {
+      this.reset();
+      if (created && [VIEW_TYPE_TABS, "empty"].includes(created.view?.getViewType?.())) created.detach();
+      console.warn("[WindowDocker] Vertical tabs", error);
+      new Notice(tr("tabError"));
+    } finally {
+      this.busy = false;
+      if (this.retry) { this.retry = false; await this.apply(); }
+    }
+  }
+
+  schedule() {
+    if (this.frame || this.plugin.unloading || this.plugin.restoringWorkspace || this.busy) return;
+    if (!this.enabled && !this.root) return;
+    this.frame = window.requestAnimationFrame(() => {
+      this.frame = null;
+      if (!this.busy && !this.plugin.restoringWorkspace && !this.plugin.unloading) this.update();
+    });
+  }
+
+  update() {
+    const panes = this.panes;
+    const left = this.ws.leftSplit;
+    const panel = panes.find(leaf => leaf.getRoot() === left && leaf.view?.list?.isConnected);
+    if (!panes.length) {
+      const closed = this.root && this.plugin.settings.verticalTabs;
+      this.reset();
+      if (closed) {
+        this.plugin.settings.verticalTabs = false;
+        Promise.resolve(this.plugin.saveSettings()).catch(error => new Notice(error.message));
+      }
+      return;
+    }
+    const root = this.ws.rootSplit?.containerEl;
+    if (this.root !== root) this.root?.classList.remove("wd-hide-tabs");
+    this.root = root;
+    const active = this.enabled && !!panel;
+    const visible = active && (left.collapsed ? this.autoHide : panel.view.list.getClientRects().length > 0);
+    root?.classList.toggle("wd-hide-tabs", visible && (this.focus || this.plugin.settings.hideHorizontal));
+    this.watch(active && this.autoHide && !!left.containerEl);
+    this.plugin.focusRibbonEl?.setAttribute("aria-pressed", String(this.focus));
+    for (const leaf of panes) leaf.view?.render?.();
+  }
+
+  watch(enabled) {
+    const doc = enabled ? this.ws.leftSplit.containerEl.ownerDocument : null;
+    if (doc === this.doc) return;
+    this.cancelHide();
+    this.doc?.removeEventListener("pointermove", this.onPointer, true);
+    this.doc?.removeEventListener("pointerdown", this.onDown, true);
+    this.doc?.removeEventListener("pointerleave", this.onLeave);
+    this.doc = doc;
+    if (!doc) return;
+    doc.addEventListener("pointermove", this.onPointer, true);
+    doc.addEventListener("pointerdown", this.onDown, true);
+    doc.addEventListener("pointerleave", this.onLeave);
+    this.deferHide();
+  }
+
+  setCollapsed(value) {
+    const left = this.ws.leftSplit;
+    if (typeof value !== "boolean" || !left || left.collapsed === value) return;
+    if (value) left.collapse?.();
+    else left.expand?.();
+  }
+
+  pointer(event) {
+    const left = this.ws.leftSplit;
+    if (event.buttons || this.plugin.restoringWorkspace || !left?.containerEl) return this.cancelHide();
+    if (left.collapsed) {
+      if (event.clientX <= 10 && !this.doc.querySelector(".modal-container, .menu")) this.setCollapsed(false);
+      return;
+    }
+    const edge = left.containerEl.getBoundingClientRect().right;
+    if (event.clientX <= edge + 5) this.cancelHide();
+    else this.deferHide();
+  }
+
+  cancelHide() {
+    if (this.timer) window.clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  deferHide() {
+    if (!this.doc || this.timer || this.ws.leftSplit.collapsed) return;
+    this.timer = window.setTimeout(() => {
+      this.timer = null;
+      if (!this.doc || this.plugin.restoringWorkspace || this.plugin.unloading ||
+          this.doc.querySelector(".modal-container, .menu")) return;
+      const el = this.ws.leftSplit.containerEl;
+      if (el.contains(this.doc.activeElement) && this.doc.activeElement.matches("input, textarea, [contenteditable=true]")) return;
+      this.setCollapsed(true);
+    }, 420);
+  }
+
+  dispose() {
+    this.reset();
+    // Obsidian otherwise retains a missing-plugin placeholder in the sidebar.
+    for (const leaf of this.panes) leaf.detach();
+  }
+
+  reset() {
+    if (this.frame) window.cancelAnimationFrame(this.frame);
+    this.frame = null;
+    this.watch(false);
+    this.root?.classList.remove("wd-hide-tabs");
+    this.root = null;
+    this.focus = false;
+    this.plugin.focusRibbonEl?.setAttribute("aria-pressed", "false");
+    this.setCollapsed(this.originalCollapsed);
+    this.originalCollapsed = undefined;
+  }
+}
+
 class WindowDockerSettingTab extends require("obsidian").PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
@@ -1814,6 +2164,19 @@ class WindowDockerSettingTab extends require("obsidian").PluginSettingTab {
       .setName(tr("workspaces"))
       .setDesc(tr("workspaceHelp"))
       .addButton((button) => button.setButtonText(tr("workspaces")).onClick(() => this.plugin.openWorkspaces()));
+
+    for (const [key, help] of [["verticalTabs", "tabsHelp"], ["hideHorizontal"],
+      ["autoHide", "hoverHelp"], ["focusRibbon", "focusHelp"]]) {
+      const setting = new Setting(containerEl).setName(tr(key));
+      if (help) setting.setDesc(tr(help));
+      setting.addToggle(toggle => toggle.setValue(this.plugin.settings[key]).onChange(async value => {
+        if (key === "focusRibbon") {
+          this.plugin.settings[key] = value;
+          await this.plugin.saveSettings();
+          this.plugin.refreshFocusRibbon();
+        } else await this.plugin.desktop.configure(key, value);
+      }));
+    }
 
     new Setting(containerEl)
       .setName(tr("language"))
@@ -1993,6 +2356,13 @@ module.exports = class WindowDockerPlugin extends Plugin {
 
     this.registerView(VIEW_TYPE_WINDOW_DOCKER, (leaf) => new WindowDockerView(leaf, this));
 
+    this.desktop = new DesktopLayout(this);
+    this.registerView(VIEW_TYPE_TABS, leaf => new WindowTabsView(leaf, this));
+    this.addCommand({ id: "toggle-vertical-tabs", name: tr("toggleTabs"),
+      callback: () => this.desktop.configure("verticalTabs", !this.desktop.enabled) });
+    this.addCommand({ id: "toggle-focus-mode", name: tr("toggleFocus"),
+      callback: () => this.desktop.toggleFocus() });
+    this.refreshFocusRibbon();
     this.refreshRibbonIcons();
     this.setupDomOverlayObserver();
 
@@ -2036,6 +2406,9 @@ module.exports = class WindowDockerPlugin extends Plugin {
     });
     this.addSettingTab(new WindowDockerSettingTab(this.app, this));
     this.registerWorkspaceStartup(atStartup);
+    this.app.workspace.onLayoutReady(() => this.desktop.apply());
+    this.registerEvent(this.app.workspace.on("file-open", () => this.desktop.schedule()));
+    this.registerEvent(this.app.vault.on("rename", () => this.desktop.schedule()));
 
     this.registerEvent(
       this.app.workspace.on("layout-change", () => {
@@ -2104,6 +2477,10 @@ module.exports = class WindowDockerPlugin extends Plugin {
   async captureWorkspace(name) {
     const ws = this.app.workspace;
     const layout = cloneLayout(ws.getLayout());
+    // A temporary focus session should not overwrite the saved sidebar preference.
+    if (this.desktop?.focus && layout.left && typeof this.desktop.beforeFocus === "boolean") {
+      layout.left.collapsed = this.desktop.beforeFocus;
+    }
     delete layout.lastOpenFiles;
     delete layout["left-ribbon"];
     const leaves = ws.getLeavesOfType(VIEW_TYPE_WINDOW_DOCKER);
@@ -2189,6 +2566,10 @@ module.exports = class WindowDockerPlugin extends Plugin {
       else delete layout[key];
     }
     await ws.changeLayout(layout);
+    if (this.desktop) {
+      this.desktop.originalCollapsed = ws.leftSplit?.collapsed;
+      this.desktop.beforeFocus = ws.leftSplit?.collapsed;
+    }
     if (this.unloading) return;
     const slots = [];
     const savedSlots = layoutSlots(snapshot.layout);
@@ -2234,7 +2615,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
 
   async restoreWorkspace(snapshot) {
     const ws = this.app.workspace;
-    if (this.unloading || this.restoringWorkspace || this.savingWorkspace || this.activating.size ||
+    if (this.unloading || this.desktop?.busy || this.restoringWorkspace || this.savingWorkspace || this.activating.size ||
       ws.getLeavesOfType(VIEW_TYPE_WINDOW_DOCKER).some(({ view }) => view?.isPicking || view?.dockPending)) {
       throw new Error(tr("workspaceBusy"));
     }
@@ -2270,7 +2651,10 @@ module.exports = class WindowDockerPlugin extends Plugin {
       new Notice(tr("workspaceLoaded", snapshot.name || tr("previousLayout"), missing));
     } finally {
       this.restoringWorkspace = false;
-      if (!this.unloading) this.syncAllViews();
+      if (!this.unloading) {
+        await this.desktop?.apply();
+        this.syncAllViews();
+      }
     }
   }
 
@@ -2451,6 +2835,15 @@ module.exports = class WindowDockerPlugin extends Plugin {
       await this.reorderPin(from, key);
       redraw?.();
     });
+  }
+
+  refreshFocusRibbon() {
+    this.focusRibbonEl?.remove();
+    this.focusRibbonEl = null;
+    if (this.settings.focusRibbon) {
+      this.focusRibbonEl = this.addRibbonIcon("maximize", tr("toggleFocus"), () => this.desktop.toggleFocus());
+      this.focusRibbonEl.setAttribute("aria-pressed", String(this.desktop.focus));
+    }
   }
 
   refreshRibbonIcons() {
@@ -2871,6 +3264,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
   }
 
   syncAllViews() {
+    this.desktop?.schedule();
     const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_WINDOW_DOCKER);
     for (const leaf of leaves) {
       if (leaf.view && leaf.view.syncWindowRect) {
@@ -2883,6 +3277,9 @@ module.exports = class WindowDockerPlugin extends Plugin {
 
   async loadSettings() {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    for (const key of ["verticalTabs", "autoHide", "hideHorizontal", "focusRibbon"]) {
+      if (typeof this.settings[key] !== "boolean") this.settings[key] = DEFAULT_SETTINGS[key];
+    }
     const pins = Array.isArray(this.settings.pinnedApps) ? this.settings.pinnedApps : [];
     const seen = new Set();
     this.settings.pinnedApps = [];
@@ -2903,6 +3300,7 @@ module.exports = class WindowDockerPlugin extends Plugin {
 
   async onunload() {
     this.unloading = true;
+    this.desktop?.dispose();
     this.manager?.close();
     if (this.overlayRafId !== null) {
       window.cancelAnimationFrame(this.overlayRafId);

@@ -621,3 +621,66 @@
 .window-docker-header > div {
   flex: 1 1 13em;
 }
+
+/* Only the main window's root split gets this class. Preserve title bar drag
+   space, window controls, new-tab actions, sidebars and stacked tabs. */
+.wd-hide-tabs .workspace-tabs:not(.mod-stacked) > .workspace-tab-header-container > .workspace-tab-header-container-inner {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.wd-tabs.view-content, .wd-tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--size-4-2, 8px);
+  overflow: hidden;
+}
+.wd-tab-tools, .wd-tab-row, .wd-tab-group, button.wd-tab-link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.wd-tab-tools { margin-bottom: 6px; }
+.wd-tab-tools input[type="search"] { flex: 1; min-width: 0; width: 0; }
+.wd-tab-tools button, .wd-tab-close, .wd-tab-pin {
+  flex-shrink: 0;
+  --icon-size: 15px;
+  padding: 5px;
+  color: var(--text-muted);
+}
+.wd-tab-tools button[aria-pressed="true"] {
+  color: var(--text-accent);
+  background: var(--background-modifier-hover);
+}
+.wd-tab-list { min-height: 0; overflow: auto; }
+.wd-tab-empty, .wd-tab-group {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 12px);
+  padding: 7px 6px 4px;
+}
+.wd-tab-group { justify-content: space-between; font-weight: 600; }
+.wd-tab-group span { font-variant-numeric: tabular-nums; font-weight: 400; }
+.wd-tab-row { border-radius: var(--radius-s, 5px); padding-inline: 2px; }
+.wd-tab-row:hover, .wd-tab-row:focus-within { background: var(--background-modifier-hover); }
+.wd-tab-row.is-active {
+  background: var(--nav-item-background-active, var(--background-modifier-hover));
+  box-shadow: inset 2px 0 var(--interactive-accent);
+}
+.wd-tabs button.wd-tab-link {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 5px 6px;
+  height: auto;
+  color: var(--text-normal);
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-ui-small);
+  --icon-size: 15px;
+}
+.wd-tabs button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+.wd-tab-link span:first-child { display: flex; color: var(--text-muted); }
+.wd-tab-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wd-tab-row:not(:hover):not(:focus-within) .wd-tab-close { opacity: 0; }

@@ -16,6 +16,14 @@ Keep a Word document beside your notes, dock a terminal in the sidebar, or bring
 
 Already using BRAT? Add `Hurvin/obsidian-window-docker` as the beta plugin repository. The [release page](https://github.com/Hurvin/obsidian-window-docker/releases/latest) also provides the three individual plugin files.
 
+### Vertical tabs and focus mode (2.0.0)
+
+The existing layout stays in place until you opt in. Run **Window Docker → Toggle vertical tabs** or turn on **Vertical tabs** in settings. A separate panel opens below the file explorer. Drag the divider to resize it. Search by title, file path or process, then press Enter to open the first match. Closing an app tab releases its window to the desktop. Pinned tabs have no close button.
+
+- **Auto-hide left sidebar** reveals the sidebar at the left edge of the window. Move away to collapse it, or click the pin to keep it open.
+- **Toggle focus mode** temporarily shows vertical tabs, hides the main horizontal tab labels and enables auto-hide. Run the command again to return. For one-click access, enable **Show focus mode in the ribbon**.
+- To keep both tab lists, turn off **Hide main tab headers with vertical tabs**. Stacked tabs, pop-out windows, title bar controls and the new-tab button remain available. If another plugin controls tab visibility or sidebar collapse, enable that behavior in only one place.
+
 ### Save a workspace (1.4.0)
 
 Arrange notes, splits and sidebars, then dock the apps you need. Open **Window Docker → Workspaces** in the command palette, click **Workspaces** in an empty pane, or open the plugin settings. Enter a name such as **Office** and choose **Save current layout**. Saving the same name asks before replacing the layout.
@@ -58,7 +66,7 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 - **Overlay** is the default for browsers and custom frames. **Child window** uses Win32 `SetParent` for traditional desktop windows. The window menu also offers frame visibility, opacity and realignment.
 - **Discovery** reads user and shared Start menus and Windows App Paths. It skips shortcuts requiring arguments. Refresh to rescan, or wait for the five-minute cache to expire. An installed result means no matching dockable window was found.
 - **Launch paths** stay on the device. For older shortcuts, open the app once and click its ribbon icon, or select an EXE in settings. Store apps, tray-only tools, individual browser tabs and custom launchers may require manual capture.
-- **Native helper** is embedded in `main.js`. On first use, the plugin writes `Win32Helper-1.4.0.cs` and compiles `Win32Helper-1.4.0.exe` with the Windows .NET Framework C# compiler. If startup fails, check that the compiler is available and the plugin folder is writable. [Review the helper source](Win32Helper.cs).
+- **Native helper** is embedded in `main.js`. On first use, the plugin writes `Win32Helper-2.0.0.cs` and compiles `Win32Helper-2.0.0.exe` with the Windows .NET Framework C# compiler. If startup fails, check that the compiler is available and the plugin folder is writable. [Review the helper source](Win32Helper.cs).
 
 ## 简体中文
 
@@ -67,6 +75,14 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 1. 下载 [Window Docker 安装包](https://github.com/Hurvin/obsidian-window-docker/releases/latest)，选择发布页附件中的插件 ZIP。
 2. 首次安装时，将 ZIP 内的 `window-docker` 文件夹解压到笔记库的 `.obsidian/plugins/`。升级时先释放窗口并禁用插件，只替换 `main.js`、`manifest.json` 和 `styles.css`，**保留原有的 `data.json`**。
 3. 重新加载 Obsidian，在「设置 → 第三方插件」启用 Window Docker。首次启用会在本机编译 Windows 辅助程序。使用 BRAT 时可填写仓库名 `Hurvin/obsidian-window-docker`。
+
+### 垂直标签页与专注模式（2.0.0）
+
+升级后默认保留原布局。在命令面板运行「Window Docker 切换垂直标签页」，或在插件设置中打开「垂直标签页」。文件树下方会新增独立面板，拖动分隔线即可调整高度。按标题、文件路径或进程名搜索，按回车跳到第一项。关闭外部窗口标签时，应用会回到桌面继续运行。已固定的标签不显示关闭按钮。
+
+- 开启「自动收起左侧栏」后，将鼠标移到窗口左边缘即可展开，移开后收起。点击图钉可保持展开。
+- 运行「切换专注模式」会临时启用垂直标签、隐藏主区域横向标签并自动收起左侧栏。再次运行即可恢复。也可在设置里开启「在功能区显示专注模式按钮」，一键切换。
+- 想同时保留两种标签，可关闭「使用垂直标签时隐藏主区域横向标签」。堆叠标签、弹出窗口、窗口控制按钮和新建标签按钮不受影响。若其他插件也能隐藏标签或收起侧栏，建议只在一个插件中开启相应功能。
 
 ### 保存和恢复工作区（1.4.0）
 
@@ -103,6 +119,8 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 
 ## 日本語
 
+**縦型タブと集中モード（2.0.0）** は初期状態ではオフです。「縦型タブの切り替え」でファイル一覧の下にパネルを追加し、境界線をドラッグして高さを調整できます。ノートやアプリを検索して Enter で開きます。「集中モードの切り替え」で上部のタブを隠し、左端にポインターを移動してサイドバーを表示できます。ピンで固定し、もう一度コマンドを実行すると元の配置に戻ります。
+
 **ワークスペース（1.4.0）** では、ノート、分割、サイドバー、外部ウィンドウをまとめてこの端末に保存できます。復元時に実行中のアプリを再接続します。起動時の復元は任意で、未起動のアプリは自動で起動しません。
 
 [インストール用 ZIP](https://github.com/Hurvin/obsidian-window-docker/releases/latest) の `window-docker` フォルダーを保管庫の `.obsidian/plugins/` に展開し、Obsidian で有効にします。更新時は `data.json` を残してください。
@@ -110,6 +128,8 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 デスクトップのウィンドウを空のペインにドラッグするとドッキングできます。解除するにはタイトルバーを Obsidian の外へ、または上部のハンドルをペインの外へドラッグします。Esc でキャンセルできます。設定で表示言語を選択し、プラグインを再読み込みしてください。
 
 ## Deutsch
+
+**Vertikale Tabs und Fokusmodus (2.0.0)** sind standardmäßig aus. „Vertikale Tabs umschalten“ öffnet eine Liste unter dem Datei-Explorer. Die Höhe lässt sich an der Trennlinie ändern. Suche nach einer Notiz oder App und drücke die Eingabetaste. „Fokusmodus umschalten“ blendet horizontale Tabs und die linke Seitenleiste aus. Bewege den Mauszeiger an den linken Rand oder hefte die Seitenleiste an. Derselbe Befehl stellt die Ansicht wieder her.
 
 **Arbeitsbereiche (1.4.0)** speichern Notizen, Aufteilungen, Seitenleisten und externe Fenster auf diesem Gerät. Beim Laden werden laufende Apps wieder verbunden. Die Wiederherstellung beim Start ist optional und startet keine fehlenden Programme.
 
