@@ -26,9 +26,17 @@
 - **Safe Restoration**:
   - Closing the tab, clicking "Undock", or exiting Obsidian automatically restores all docked windows back to the Windows desktop with their original window styles and positions.
 
+### Pinned apps in 1.1.0
+
+Click a ribbon shortcut to switch to an existing tab, dock a running window, or launch the saved executable. Window Docker waits up to 20 seconds for a stable window. Repeated clicks during startup share the same attempt.
+
+Pin a running window to learn its executable and display its Windows icon. For older shortcuts, click once while the app is running or choose the EXE in settings. Paths stay on this device, separate from vault settings. You can rename or remove a shortcut even after uninstalling the app.
+
+Only local EXE files are launched, without arguments. Browser tabs, Store apps and programs that start in the system tray may need to be opened manually. Closing a docked tab releases the window and restores its previous placement.
+
 ### How the Native Win32 Helper Works (Zero External Dependencies)
 
-Upon first launch, the plugin writes `Win32Helper.cs` into the plugin folder (if not already present) and compiles `Win32Helper.exe` locally using the standard Windows built-in .NET Framework C# compiler (`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`). All C# source code is 100% open-source and included in [`Win32Helper.cs`](./Win32Helper.cs).
+Upon first launch, the plugin extracts its embedded helper as `Win32Helper-1.1.0.cs` and compiles `Win32Helper-1.1.0.exe` locally using the standard Windows built-in .NET Framework C# compiler (`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`). All C# source code is 100% open-source and included in [`Win32Helper.cs`](./Win32Helper.cs).
 
 ---
 
@@ -44,6 +52,9 @@ Upon first launch, the plugin writes `Win32Helper.cs` into the plugin folder (if
 2. **专属常用软件适配与独立功能区图标（Ribbon）**：
    - 内置 **微信、FlClash、Edge、ChatGPT、Antigravity、QQ** 专属自适应矢量图标与快捷入口栏。
    - 支持将任意应用**单独固定到 Obsidian 左侧功能区（Ribbon）**：左键点击直接打开/定位到该应用窗口，右键可选择在「主标签页」或「右侧边栏」中打开。
+   - **1.1.0 快捷启动**。点击固定图标会依次尝试切换到已嵌入的标签页、接入正在运行的窗口、启动本机程序。启动后等待约 20 秒，期间重复点击不会重复启动。
+   - 固定正在运行的窗口时，插件会尝试记录程序路径并提取彩色图标。旧快捷方式可先打开应用再点击图标，或在插件设置中选择 EXE。路径仅保存在本机。应用卸载后仍可改名、重新选择路径或删除快捷方式。
+   - 仅支持无参数启动本机 EXE。浏览器中的特定网页、商店应用和只在托盘运行的应用可能需要手动打开。关闭标签页时会尝试还原原来的位置、大小及最大化或最小化状态。
    - 智能区分 **Edge 普通浏览器窗口**与 **ChatGPT 网页/应用窗口**，可同时将两者作为独立图标固定到左侧功能区。
 
 3. **三种捕获外部窗口的方式**：
@@ -65,7 +76,7 @@ Upon first launch, the plugin writes `Win32Helper.cs` into the plugin folder (if
 
 ### Using BRAT
 1. Install the **BRAT** plugin in Obsidian.
-2. Add beta plugin repository: `<your-github-username>/obsidian-window-docker`.
+2. Add beta plugin repository: `Hurvin/obsidian-window-docker`.
 3. Enable **Window Docker** in **Settings -> Community plugins**.
 
 ### Manual Installation / 手动安装

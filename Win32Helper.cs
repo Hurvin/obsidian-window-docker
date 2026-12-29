@@ -19,6 +19,7 @@ namespace ObsidianWindowDocker
         public int OriginalExStyle;
         public RECT OriginalRect;
         public bool WasMaximized;
+        public WINDOWPLACEMENT Placement;
         public string Mode; // "overlay" or "child"
         public bool Borderless;
         public int Opacity; // 20 - 100
@@ -122,6 +123,14 @@ namespace ObsidianWindowDocker
 
     public delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WINDOWPLACEMENT
+    {
+        public int length, flags, showCmd;
+        public POINT minPosition, maxPosition;
+        public RECT normalPosition;
+    }
+
     class Program
     {
         [DllImport("user32.dll")]
@@ -139,6 +148,12 @@ namespace ObsidianWindowDocker
 
         [DllImport("user32.dll")]
         static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);
+
+        [DllImport("user32.dll")]
+        static extern bool SetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);
 
         [DllImport("user32.dll")]
         static extern bool IsZoomed(IntPtr hWnd);
@@ -791,6 +806,35 @@ namespace ObsidianWindowDocker
                     IntPtr found = FindObsidianWindow((uint)pid, (uint)ppid, titleHint);
                     SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":true,\"hwnd\":\"{1}\"}}", EscapeJson(id), found.ToInt64()));
                 }
+                else if (cmd == "window_path")
+                {
+                    uint pid;
+                    GetWindowThreadProcessId(new IntPtr(GetJsonLong(json, "hwnd", 0)), out pid);
+                    string exe = "";
+                    try
+                    {
+                        using (Process process = Process.GetProcessById((int)pid))
+                            exe = process.MainModule.FileName;
+                    }
+                    catch { } // Elevated and packaged processes may deny access.
+                    SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":true,\"path\":\"{1}\"}}", EscapeJson(id), EscapeJson(exe)));
+                }
+                else if (cmd == "file_icon")
+                {
+                    string file = GetJsonString(json, "path");
+                    string png = "";
+                    if (File.Exists(file))
+                    {
+                        using (var icon = System.Drawing.Icon.ExtractAssociatedIcon(file))
+                        using (var bitmap = icon.ToBitmap())
+                        using (var stream = new MemoryStream())
+                        {
+                            bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+                            png = Convert.ToBase64String(stream.ToArray());
+                        }
+                    }
+                    SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":true,\"png\":\"{1}\"}}", EscapeJson(id), png));
+                }
                 else if (cmd == "list_windows")
                 {
                     long obsidianHwndVal = GetJsonLong(json, "obsidianHwnd", 0);
@@ -1189,6 +1233,9 @@ namespace ObsidianWindowDocker
                 DockedWindowState state;
                 if (!DockedWindows.TryGetValue(key, out state))
                 {
+                    WINDOWPLACEMENT placement = new WINDOWPLACEMENT();
+                    placement.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
+                    if (!GetWindowPlacement(targetHwnd, ref placement)) placement.length = 0;
                     if (IsIconic(targetHwnd))
                     {
                         ShowWindow(targetHwnd, SW_RESTORE);
@@ -1215,6 +1262,7 @@ namespace ObsidianWindowDocker
                         OriginalExStyle = GetWindowLong32(targetHwnd, GWL_EXSTYLE),
                         OriginalRect = rect,
                         WasMaximized = zoomed,
+                        Placement = placement,
                         Mode = mode,
                         Borderless = borderless,
                         Opacity = Math.Max(20, Math.Min(100, opacity)),
@@ -1448,12 +1496,19 @@ namespace ObsidianWindowDocker
                 SetLayeredWindowAttributes(hWnd, 0, 255, LWA_ALPHA);
             }
 
+            if (state.Placement.length != 0)
+            {
+                SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0,
+                    SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                if (SetWindowPlacement(hWnd, ref state.Placement)) return;
+            }
+
             int w = Math.Max(300, state.OriginalRect.Right - state.OriginalRect.Left);
             int h = Math.Max(200, state.OriginalRect.Bottom - state.OriginalRect.Top);
 
             SetWindowPos(hWnd, IntPtr.Zero, state.OriginalRect.Left, state.OriginalRect.Top, w, h,
                 SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-            ShowWindow(hWnd, state.WasMaximized ? SW_SHOW : SW_SHOWNORMAL);
+            ShowWindow(hWnd, state.WasMaximized ? 3 : SW_SHOWNORMAL);
         }
 
         static void RunPickWindow(string reqId, IntPtr obsidianHwnd)

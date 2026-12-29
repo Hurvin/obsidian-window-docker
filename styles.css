@@ -384,3 +384,26 @@
   font-size: 12px;
   color: var(--text-muted);
 }
+
+.window-docker-native-icon {
+  display: block;
+  width: var(--icon-size, 18px);
+  height: var(--icon-size, 18px);
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.window-docker-pin-setting,
+.window-docker-pin-setting .setting-item-control {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.window-docker-pin-setting .setting-item-info {
+  min-width: 12em;
+  overflow-wrap: anywhere;
+}
+
+.window-docker-pin-setting input[type="text"] {
+  width: 10em;
+}
