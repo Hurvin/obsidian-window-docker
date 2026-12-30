@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1 · Grip drag fix (unreleased)
+
+- Track the drag handle through pointer capture and release at the actual drop point. This also works when an app starts directly in the right sidebar and the drop lands in the editor.
+- Cancel on Escape, pointer loss or a return inside the pane. Keep the native title bar gesture unchanged.
+- Ignore delayed reconnects after a deliberate release. Use a new native helper filename so upgrades compile the fix.
+
+修复从右侧栏用 ⠿ 手柄拖出时可能没有响应的问题。将手柄拖到笔记区即可释放，按 Esc 或拖回原处可取消。[逐项测试清单](tests/manual-zh.md)
+
 ## 2.0.0 · Vertical tabs and focus mode (unreleased)
 
 - Add an optional, resizable left sidebar pane for notes, web pages and external windows. Search by title, path or process. Switch to a minimized window or close a tab to return its app to Windows.

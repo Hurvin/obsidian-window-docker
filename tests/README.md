@@ -1,5 +1,7 @@
 # Regression checks
 
+[简体中文逐项测试清单](manual-zh.md)
+
 Run these from the repository root on Windows. None of the tests need an existing vault.
 
 - `node --test tests/launcher.test.js` checks the launcher, localization, grouping, ordering, view events, geometry, workspace matching, deferred views, backups, startup, storage failures and the embedded C# source.
@@ -7,7 +9,7 @@ Run these from the repository root on Windows. None of the tests need an existin
 - Compile the native helper and run the Windows checks with Python 3 and Tk.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /nowarn:1668 /optimize+ /target:exe /reference:System.Drawing.dll /out:Win32Helper-2.0.0.exe Win32Helper.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /nowarn:1668 /optimize+ /target:exe /reference:System.Drawing.dll /out:Win32Helper-2.0.1.exe Win32Helper.cs
 python tests/windows-smoke.py
 ```
 

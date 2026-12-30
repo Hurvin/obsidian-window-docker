@@ -1044,24 +1044,16 @@ namespace ObsidianWindowDocker
                     lock (SyncLock) AllowDragOut = GetJsonBool(json, "enabled", true);
                     SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":true}}", EscapeJson(id)));
                 }
-                else if (cmd == "begin_drag_out")
+                else if (cmd == "release_grip")
                 {
-                    bool started = false;
+                    bool released;
                     lock (SyncLock)
                     {
-                        DockedWindowState st;
-                        POINT cursor;
-                        if (AllowDragOut && !IsPicking && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0 &&
-                            DockedWindows.TryGetValue(GetJsonLong(json, "hwnd", 0), out st) &&
-                            st.Visible && !st.MinimizedByUser && GetCursorPos(out cursor))
-                        {
-                            Drag = new WindowDrag { Hwnd = st.Hwnd, Source = st, Start = cursor, Grip = true,
-                                GripHeight = (int)GetJsonLong(json, "gripHeight", 0) };
-                            WasDown = true;
-                            started = true;
-                        }
+                        released = ReleaseGrip(GetJsonLong(json, "hwnd", 0),
+                            (int)GetJsonLong(json, "x", 0), (int)GetJsonLong(json, "y", 0),
+                            (int)GetJsonLong(json, "gripHeight", 0));
                     }
-                    SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":{1}}}", EscapeJson(id), started ? "true" : "false"));
+                    SendJson(string.Format("{{\"id\":\"{0}\",\"ok\":{1}}}", EscapeJson(id), released ? "true" : "false"));
                 }
                 else if (cmd == "set_drag_zone")
                 {
@@ -1753,8 +1745,7 @@ namespace ObsidianWindowDocker
             public POINT Start;
             public RECT Initial;
             public DockedWindowState Source;
-            public bool Grip, Moved, Maximized, Ready;
-            public int GripHeight;
+            public bool Moved, Maximized, Ready;
             public string Hover;
         }
 
@@ -1794,6 +1785,24 @@ namespace ObsidianWindowDocker
             int left = Math.Max(work.Left, Math.Min(p.X - width / 2, work.Right - width));
             int top = Math.Max(work.Top, Math.Min(p.Y - 16, work.Bottom - height));
             return new RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };
+        }
+
+        // Electron owns pointer capture for the grip. Its release coordinates
+        // are physical pixels relative to the Obsidian client, not screen pixels.
+        static bool ReleaseGrip(long key, int x, int y, int gripHeight)
+        {
+            DockedWindowState st;
+            uint pid;
+            if (!AllowDragOut || IsPicking || !DockedWindows.TryGetValue(key, out st) ||
+                !st.Visible || st.MinimizedByUser || IsIconic(st.ObsidianHwnd) ||
+                !IsWindowVisible(st.Hwnd) || !IsWindowVisible(st.ObsidianHwnd) ||
+                GetWindowThreadProcessId(st.Hwnd, out pid) == 0 || pid != st.ProcessId) return false;
+            if (x >= st.RelX && x < st.RelX + st.Width &&
+                y >= st.RelY - Math.Max(0, gripHeight) && y < st.RelY + st.Height) return false;
+            POINT point = new POINT { X = x, Y = y };
+            if (!ClientToScreen(st.ObsidianHwnd, ref point)) return false;
+            ReleaseAt(st, point);
+            return true;
         }
 
         static void ReleaseAt(DockedWindowState st, POINT p)
@@ -1884,15 +1893,12 @@ namespace ObsidianWindowDocker
                 cancel |= !valid || !AllowDragOut || !st.Visible || st.MinimizedByUser || IsIconic(st.ObsidianHwnd);
                 RECT host;
                 bool outside = GetWindowRect(st.ObsidianHwnd, out host) && !Contains(host, p);
-                if (drag.Grip)
-                    outside = !Contains(PaneBounds(st.ObsidianHwnd, st.RelX, st.RelY - drag.GripHeight,
-                        st.Width, st.Height + drag.GripHeight), p);
                 bool release = !cancel && outside && travelled;
                 if (down && !cancel) { SetReady(drag, release); return; }
                 Drag = null;
                 SetReady(drag, false);
                 if (release) ReleaseAt(st, p);
-                else if (valid && !drag.Grip) ApplyWindowPosition(st, true);
+                else if (valid) ApplyWindowPosition(st, true);
                 return;
             }
 

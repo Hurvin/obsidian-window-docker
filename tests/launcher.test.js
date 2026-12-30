@@ -297,6 +297,25 @@ test("drag release clears only the matching view and never sends a second undock
   assert.equal(renders,1);
 });
 
+test("a pending reconnect cannot pull a released sidebar app back into its old pane", async () => {
+  const {api,plugin}=setup();
+  const v=new api.WindowDockerView({},plugin);
+  let found;
+  plugin.findAvailableWindowByProcess=()=>new Promise(resolve=>{found=resolve;});
+  plugin.scheduleOverlaySync=()=>{};
+  plugin.app.workspace.requestSaveLayout=()=>{};
+  const attempts=[];
+  Object.assign(v,{app:plugin.app,leaf:{updateHeader(){}},dockedProcess:"WINWORD",dockedTitle:"Doc",
+    dockWindow:hwnd=>attempts.push(hwnd),renderViewportContent(){}});
+  const pending=v.tryAutoReconnect("WINWORD","Doc");
+  v.dockedHwnd="42";
+  v.handleBridgeEvent({event:"drag_released",hwnd:"42"});
+  found(win);
+  await pending;
+  assert.deepEqual(attempts,[]);
+  assert.equal(v.dockedHwnd,null);
+});
+
 test("only a visible matching container accepts a drop and disabled zones unregister", async () => {
   const {api,plugin,docked} = setup();
   const v = new api.WindowDockerView({},plugin);

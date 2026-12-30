@@ -81,11 +81,23 @@ namespace ObsidianWindowDocker
                 Check(!DockedWindows.ContainsKey(id) && IsWindowVisible(target) && Contains(r, outside) &&
                     GetParent(target) != host, mode + " title bar release onto desktop");
 
-                DockWindow(target, host, mode, true, 100, 20, 35, 370, 240);
-                Drag = new WindowDrag { Source = DockedWindows[id], Hwnd = target, Grip = true, Start = a };
-                WasDown = true;
-                TrackDrag(false, false, At(510, 250));
-                Check(!DockedWindows.ContainsKey(id) && IsWindowVisible(target), mode + " borderless grip release");
+                // A right sidebar can be dragged into the editor without leaving Obsidian.
+                Check(DockWindow(target, host, mode, true, 100, 310, 45, 210, 240), mode + " right sidebar");
+                Check(!ReleaseGrip(id, 380, 35, 24) && !ReleaseGrip(id, 380, 85, 24),
+                    mode + " grip and viewport are both inside the pane");
+                AllowDragOut = false;
+                Check(!ReleaseGrip(id, 160, 120, 24), mode + " disabled grip");
+                AllowDragOut = true;
+                UpdateDockedRect(id, 310, 45, 210, 240, false, false);
+                Check(!ReleaseGrip(id, 160, 120, 24), mode + " collapsed sidebar");
+                UpdateDockedRect(id, 310, 45, 210, 240, true, false);
+                POINT drop = At(160, 120);
+                ClientToScreen(host, ref drop);
+                Check(ReleaseGrip(id, 160, 120, 24) && !ReleaseGrip(id, 160, 120, 24),
+                    mode + " exactly one grip release inside host");
+                GetWindowRect(target, out r);
+                Check(!DockedWindows.ContainsKey(id) && IsWindowVisible(target) && Contains(r, drop) &&
+                    GetParent(target) != host, mode + " borderless grip release at drop point");
             }
         }
     }

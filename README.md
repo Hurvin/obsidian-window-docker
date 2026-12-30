@@ -42,7 +42,7 @@ Open **Window Docker → Open a new window container tab** from the command pale
 | --- | --- |
 | Dock a desktop window | Drag its title bar over an empty container or its header. Release when the pane highlights. In a split, the release point selects the pane. |
 | Pick a window | Click **Pick window**, then click the target. Press Esc to cancel. |
-| Drag back to the desktop | Drag a standard title bar outside Obsidian. For a frameless app or a maximized workspace, drag the strip above the app outside its pane. |
+| Drag back to the desktop | Drag the ⠿ strip outside its pane. From the right sidebar, dropping over a note is enough. With a standard title bar, drag outside the entire Obsidian window. |
 | Cancel a drag | Press Esc, or move back inside the original boundary before releasing. |
 | Restore the original placement | Use **Return window to desktop** or close the container tab. To release every window, run **Undock and restore all windows**. |
 
@@ -66,7 +66,7 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 - **Overlay** is the default for browsers and custom frames. **Child window** uses Win32 `SetParent` for traditional desktop windows. The window menu also offers frame visibility, opacity and realignment.
 - **Discovery** reads user and shared Start menus and Windows App Paths. It skips shortcuts requiring arguments. Refresh to rescan, or wait for the five-minute cache to expire. An installed result means no matching dockable window was found.
 - **Launch paths** stay on the device. For older shortcuts, open the app once and click its ribbon icon, or select an EXE in settings. Store apps, tray-only tools, individual browser tabs and custom launchers may require manual capture.
-- **Native helper** is embedded in `main.js`. On first use, the plugin writes `Win32Helper-2.0.0.cs` and compiles `Win32Helper-2.0.0.exe` with the Windows .NET Framework C# compiler. If startup fails, check that the compiler is available and the plugin folder is writable. [Review the helper source](Win32Helper.cs).
+- **Native helper** is embedded in `main.js`. On first use, the plugin writes `Win32Helper-2.0.1.cs` and compiles `Win32Helper-2.0.1.exe` with the Windows .NET Framework C# compiler. If startup fails, check that the compiler is available and the plugin folder is writable. [Review the helper source](Win32Helper.cs).
 
 ## 简体中文
 
@@ -102,7 +102,7 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 | --- | --- |
 | 拖入 | 拖动桌面窗口的标题栏到空容器或标题区，看到高亮后松手。分屏时以松手位置为准。 |
 | 准星捕获 | 点击「准星点击捕获」，再单击目标窗口。按 Esc 取消。 |
-| 拖回桌面 | 把系统标题栏拖到 Obsidian 外再松手。无边框应用或最大化工作区可用窗口上方的手柄，只需拖出当前面板。 |
+| 拖回桌面 | 按住应用上方的 ⠿ 手柄，拖出当前面板即可松手。从右侧栏拖到笔记正文就能释放。若使用应用的系统标题栏，需拖到整个 Obsidian 窗口外。 |
 | 取消拖拽 | 按 Esc，或在松手前拖回原区域。 |
 | 恢复原位置 | 点击释放按钮或关闭容器标签页。也可在命令面板执行「释放并还原所有已固定的外部窗口」。 |
 
