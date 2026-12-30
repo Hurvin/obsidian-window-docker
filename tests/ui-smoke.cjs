@@ -300,6 +300,27 @@ const fs=require("node:fs"), assert=require("node:assert/strict");
  await page.mouse.up();
  assert.deepEqual(await page.evaluate(()=>releases),[{hwnd:"42",x:370,y:150,gripHeight:24}]);
  assert.equal(await page.evaluate(()=>view.cancelGrip),null);
+ await page.evaluate(()=>{
+   plugin.bridge.send=(cmd,args)=>new Promise(resolve=>{
+     releases.push(args);
+     window.replyToDrop=resolve;
+   });
+ });
+ for(let i=0;i<2;i++){
+   await grab();
+   await page.mouse.move(395,140);
+   await page.mouse.up();
+ }
+ assert.equal(await page.evaluate(()=>releases.length),2,"only one outstanding release");
+ await page.evaluate(()=>replyToDrop({ok:false}));
+ assert.equal(await page.evaluate(()=>view.dockedHwnd),"42");
+ assert.equal(await page.evaluate(()=>view.releasingHwnd),null);
+ await grab();
+ await page.mouse.move(375,110);
+ await page.mouse.up();
+ assert.equal(await page.evaluate(()=>releases.length),3,"retry after busy response");
+ await page.evaluate(()=>replyToDrop({ok:true}));
+ console.log("PASS pending grip release, busy response and retry");
  console.log("PASS right sidebar grip: inside, Escape, return, cancelled render, single outside release");
  assert.deepEqual(errors,[]);
  console.log("PASS Chromium launcher: state counts, switch, dock, pagination, filter, pin, launch, empty state, wide + sidebar widths");

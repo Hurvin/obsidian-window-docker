@@ -2,6 +2,7 @@
 import ctypes as ct
 from ctypes import wintypes as wt
 import json
+import importlib.util
 from pathlib import Path
 import subprocess
 import sys
@@ -11,7 +12,7 @@ import tempfile
 user = ct.windll.user32
 user.SetProcessDPIAware()
 root = Path(__file__).resolve().parents[1]
-helper = root / "Win32Helper-2.0.1.exe"
+helper = root / "Win32Helper-2.0.2.exe"
 if sys.argv[1:]:
     import tkinter as tk
     win = tk.Tk()
@@ -28,7 +29,7 @@ def rect(hwnd):
     assert user.GetWindowRect(hwnd, ct.byref(box))
     return (box.left, box.top, box.right, box.bottom)
 
-def send(cmd, **args):
+def send(cmd, expect_ok=True, **args):
     proc.stdin.write(json.dumps(dict(id="1", cmd=cmd, **args)) + "\n")
     proc.stdin.flush()
     while True:
@@ -36,8 +37,63 @@ def send(cmd, **args):
         assert line, "helper exited"
         data = json.loads(line.lstrip("\ufeff"))
         if data.get("id") == "1":
-            assert data["ok"], data
+            assert data["ok"] == expect_ok, data
             return data
+
+def check_sidebar_release(command, label, check_busy=False):
+    """Use a known fixture only. Record even a transient WM_SHOWWINDOW(FALSE)."""
+    fixture = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+    try:
+        window = int(fixture.stdout.readline().split()[1])
+        assert user.IsWindow(window) and user.IsWindowVisible(window)
+        pid = wt.DWORD()
+        user.GetWindowThreadProcessId(window, ct.byref(pid))
+        assert pid.value == fixture.pid
+        time.sleep(.2)
+        normal = rect(window)
+        send("dock", hwnd=str(window), obsidianHwnd=str(host), mode="overlay",
+             x=250, y=60, width=155, height=220, borderless=False)
+        time.sleep(.35)
+        assert user.GetWindow(window, 4) == host
+        # Mark the start of release inside our own fixture's window procedure.
+        user.SendMessageW(window, 0x8030, 0, 0)
+        # Collect all events after the marker, including ones before a busy retry.
+        events = []
+        def wait_for(marker):
+            for line in fixture.stdout:
+                if line.strip() == marker:
+                    return
+                events.append(line.strip())
+            raise AssertionError("fixture exited before " + marker)
+        wait_for("start-drop")
+        events.clear()
+        drop = dict(hwnd=str(window), x=85, y=112, gripHeight=24)
+        if check_busy:
+            user.PostMessageW(window, 0x8031, 0, 0)
+            wait_for("busy")
+            start = time.monotonic()
+            send("release_grip", expect_ok=False, **drop)
+            assert time.monotonic() - start < .85
+            assert user.IsWindowVisible(window) and user.GetWindow(window, 4) == host
+            wait_for("ready")
+            print("PASS busy app retains sidebar ownership until retry")
+        start = time.monotonic()
+        send("release_grip", **drop)
+        elapsed = time.monotonic() - start
+        time.sleep(.6)
+        assert user.IsWindowVisible(window) and not user.IsIconic(window)
+        assert not user.GetWindow(window, 4)
+        after = rect(window)
+        assert after[2] - after[0] == normal[2] - normal[0], (normal, after)
+        assert after[3] - after[1] == normal[3] - normal[1], (normal, after)
+        print("PASS", label, "visible desktop drop, ack ms", round(elapsed * 1000))
+    finally:
+        if fixture.poll() is None:
+            fixture.terminate()
+        fixture.wait()
+    transitions = events + fixture.stdout.read().split()
+    assert "hide" not in transitions and "minimize" not in transitions, transitions
+    print("PASS", label, "no transient hide or minimize")
 
 children = []
 try:
@@ -95,6 +151,13 @@ try:
         assert [e["viewId"] for e in events if e["event"] == "drag_dropped"] == ["b"]
         assert len([e for e in events if e["event"] == "drag_released"]) == 4
         print("PASS exactly one incoming drop and four intentional releases")
+        tray = Path(scratch) / "SidebarWindow.exe"
+        subprocess.run([r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe", "/nologo",
+                        "/nowarn:1668", "/reference:System.Drawing.dll", "/reference:System.Windows.Forms.dll",
+                        "/out:" + str(tray), root / "tests/SidebarWindow.cs"], check=True)
+        check_sidebar_release([tray], "WinForms", check_busy=True)
+        if importlib.util.find_spec("PyQt5"):
+            check_sidebar_release([sys.executable, root / "tests/sidebar-qt.py"], "Qt 5")
 finally:
     for child in reversed(children):
         if child.poll() is None:

@@ -9,11 +9,13 @@ Run these from the repository root on Windows. None of the tests need an existin
 - Compile the native helper and run the Windows checks with Python 3 and Tk.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /nowarn:1668 /optimize+ /target:exe /reference:System.Drawing.dll /out:Win32Helper-2.0.1.exe Win32Helper.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /nowarn:1668 /optimize+ /target:exe /reference:System.Drawing.dll /out:Win32Helper-2.0.2.exe Win32Helper.cs
 python tests/windows-smoke.py
 ```
 
-The Windows suite creates two temporary windows. Run it on an unobstructed desktop. It feeds deterministic pointer samples into the same drag logic while exercising real HWNDs. It does not inject mouse events. The negative monitor test uses synthetic work-area bounds.
+The Windows suite creates temporary host and target windows. Run it on an unobstructed desktop. It feeds deterministic pointer samples into the same drag logic while exercising real HWNDs. It does not inject mouse events. The negative monitor test uses synthetic work-area bounds.
+
+The suite compiles a WinForms sidebar fixture that records hide and minimize notifications during a drop. It temporarily blocks its own UI thread to check that a refused release preserves the dock and a retry works. With PyQt5 installed in the test environment, the same visibility checks also run against a separate Qt 5 window. Neither test touches a real messaging app.
 
 The Windows suite also runs `workspace-native.cjs` with Node.js. It compiles the embedded helper in a temporary folder, switches between fixture layouts and checks that the same real target HWND is released, reused and restored. The workspace adapter substitutes for Obsidian layout I/O.
 

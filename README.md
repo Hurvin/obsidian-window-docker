@@ -46,7 +46,7 @@ Open **Window Docker → Open a new window container tab** from the command pale
 | Cancel a drag | Press Esc, or move back inside the original boundary before releasing. |
 | Restore the original placement | Use **Return window to desktop** or close the container tab. To release every window, run **Undock and restore all windows**. |
 
-Dragging out places a normal window near the pointer within the destination monitor’s work area. The release button and tab close instead try to restore the previous size, position and minimized or maximized state. You can turn drag-in and drag-out off independently.
+If the app is busy when you drop the grip, wait for it to respond and try again. Dragging out places a normal window near the pointer within the destination monitor’s work area. The release button and tab close instead try to restore the previous size, position and minimized or maximized state. You can turn drag-in and drag-out off independently.
 
 ### Find and pin apps
 
@@ -66,7 +66,7 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 - **Overlay** is the default for browsers and custom frames. **Child window** uses Win32 `SetParent` for traditional desktop windows. The window menu also offers frame visibility, opacity and realignment.
 - **Discovery** reads user and shared Start menus and Windows App Paths. It skips shortcuts requiring arguments. Refresh to rescan, or wait for the five-minute cache to expire. An installed result means no matching dockable window was found.
 - **Launch paths** stay on the device. For older shortcuts, open the app once and click its ribbon icon, or select an EXE in settings. Store apps, tray-only tools, individual browser tabs and custom launchers may require manual capture.
-- **Native helper** is embedded in `main.js`. On first use, the plugin writes `Win32Helper-2.0.1.cs` and compiles `Win32Helper-2.0.1.exe` with the Windows .NET Framework C# compiler. If startup fails, check that the compiler is available and the plugin folder is writable. [Review the helper source](Win32Helper.cs).
+- **Native helper** is embedded in `main.js`. On first use, the plugin writes `Win32Helper-2.0.2.cs` and compiles `Win32Helper-2.0.2.exe` with the Windows .NET Framework C# compiler. If startup fails, check that the compiler is available and the plugin folder is writable. [Review the helper source](Win32Helper.cs).
 
 ## 简体中文
 
@@ -106,7 +106,7 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 | 取消拖拽 | 按 Esc，或在松手前拖回原区域。 |
 | 恢复原位置 | 点击释放按钮或关闭容器标签页。也可在命令面板执行「释放并还原所有已固定的外部窗口」。 |
 
-拖出时窗口会以普通状态显示在落点所在屏幕的可用区域内。点击释放按钮或关闭容器标签页时，插件会尝试恢复原来的位置、大小及最大化或最小化状态，应用继续运行。拖入和拖出可分别关闭。
+松开手柄时如果应用暂时无响应，插件会保留挂载，等应用恢复后可重试。拖出时窗口会以普通状态显示在落点所在屏幕的可用区域内。点击释放按钮或关闭容器标签页时，插件会尝试恢复原来的位置、大小及最大化或最小化状态，应用继续运行。拖入和拖出可分别关闭。
 
 ### 搜索与快捷方式
 

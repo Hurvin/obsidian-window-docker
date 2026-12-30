@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.2 · Keep windows visible after a drop (unreleased)
+
+- Release overlay windows without reparenting them. This avoids an unnecessary hide notification that can affect apps with tray behavior.
+- Move the window straight to the drop point. Closing the tab or using the undock action still restores the saved placement.
+- Check responsiveness before changing ownership on a grip drop. Keep the app docked if it is busy and allow another attempt.
+- Add native WinForms and optional Qt 5 coverage for invisible transitions, plus a test for retrying a busy app.
+
+针对微信右侧栏拖出后卡顿、窗口消失的反馈，修复了贴合模式释放时多余的隐藏操作。拖出直接定位到落点，应用暂时无响应时保留挂载供重试。手动释放和关闭标签仍恢复原窗口状态。
+
 ## 2.0.1 · Grip drag fix (unreleased)
 
 - Track the drag handle through pointer capture and release at the actual drop point. This also works when an app starts directly in the right sidebar and the drop lands in the editor.

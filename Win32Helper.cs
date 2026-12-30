@@ -31,6 +31,7 @@ namespace ObsidianWindowDocker
         public bool Visible;
         public bool MinimizedByUser;
         public bool InputPassthrough;
+        public bool AttachedInput;
     }
 
     public class DragZoneInfo
@@ -1463,13 +1464,15 @@ namespace ObsidianWindowDocker
                 obsTid = GetWindowThreadProcessId(state.ObsidianHwnd, out dummy2);
                 if (targetTid != 0 && obsTid != 0 && targetTid != obsTid)
                 {
-                    AttachThreadInput(targetTid, obsTid, true);
+                    if (!state.AttachedInput)
+                        state.AttachedInput = AttachThreadInput(targetTid, obsTid, true);
                 }
             }
             else
             {
-                if (GetParent(hWnd) == state.ObsidianHwnd)
+                if ((GetWindowLong32(hWnd, GWL_STYLE) & WS_CHILD) != 0 && GetParent(hWnd) == state.ObsidianHwnd)
                 {
+                    DetachInput(state);
                     SetParent(hWnd, IntPtr.Zero);
                 }
                 style &= ~WS_CHILD;
@@ -1597,39 +1600,41 @@ namespace ObsidianWindowDocker
             }
         }
 
+        static void DetachInput(DockedWindowState state)
+        {
+            if (!state.AttachedInput) return;
+            uint dummy;
+            uint targetTid = GetWindowThreadProcessId(state.Hwnd, out dummy);
+            uint obsTid = GetWindowThreadProcessId(state.ObsidianHwnd, out dummy);
+            if (targetTid != 0 && obsTid != 0 && targetTid != obsTid)
+                AttachThreadInput(targetTid, obsTid, false);
+            state.AttachedInput = false;
+        }
+
+        static void RestoreDockFrame(DockedWindowState state)
+        {
+            IntPtr hWnd = state.Hwnd;
+            DetachInput(state);
+            // An overlay is an owned top-level window, not a child. SetParent
+            // can send WM_SHOWWINDOW(FALSE) even when passed a null parent.
+            if ((GetWindowLong32(hWnd, GWL_STYLE) & WS_CHILD) != 0)
+                SetParent(hWnd, state.OriginalParent);
+            if (GetWindowLongPtr(hWnd, GWLP_HWNDPARENT) != state.OriginalOwner)
+                SetWindowLongPtr(hWnd, GWLP_HWNDPARENT, state.OriginalOwner);
+            if (GetWindowLong32(hWnd, GWL_STYLE) != state.OriginalStyle)
+                SetWindowLong32(hWnd, GWL_STYLE, state.OriginalStyle);
+            if (GetWindowLong32(hWnd, GWL_EXSTYLE) != state.OriginalExStyle)
+                SetWindowLong32(hWnd, GWL_EXSTYLE, state.OriginalExStyle);
+            if ((state.OriginalExStyle & WS_EX_LAYERED) != 0 && (state.InputPassthrough || state.Opacity < 100))
+                SetLayeredWindowAttributes(hWnd, 0, 255, LWA_ALPHA);
+        }
+
         static void RestoreWindowState(DockedWindowState state)
         {
             IntPtr hWnd = state.Hwnd;
             if (!IsWindow(hWnd)) return;
-
-            try
-            {
-                uint targetTid, obsTid, d1, d2;
-                targetTid = GetWindowThreadProcessId(hWnd, out d1);
-                obsTid = GetWindowThreadProcessId(state.ObsidianHwnd, out d2);
-                if (targetTid != 0 && obsTid != 0 && targetTid != obsTid)
-                {
-                    AttachThreadInput(targetTid, obsTid, false);
-                }
-            }
-            catch { }
-
-            SetWindowRgn(hWnd, IntPtr.Zero, false);
-
-            if (IsIconic(hWnd))
-            {
-                ShowWindow(hWnd, SW_RESTORE);
-            }
-
-            SetParent(hWnd, state.OriginalParent);
-            SetWindowLongPtr(hWnd, GWLP_HWNDPARENT, state.OriginalOwner);
-            SetWindowLong32(hWnd, GWL_STYLE, state.OriginalStyle);
-            int origEx = state.OriginalExStyle & ~WS_EX_TRANSPARENT;
-            SetWindowLong32(hWnd, GWL_EXSTYLE, origEx);
-            if ((origEx & WS_EX_LAYERED) != 0)
-            {
-                SetLayeredWindowAttributes(hWnd, 0, 255, LWA_ALPHA);
-            }
+            if (IsIconic(hWnd)) ShowWindow(hWnd, SW_RESTORE);
+            RestoreDockFrame(state);
 
             if (state.Placement.length != 0)
             {
@@ -1801,25 +1806,41 @@ namespace ObsidianWindowDocker
                 y >= st.RelY - Math.Max(0, gripHeight) && y < st.RelY + st.Height) return false;
             POINT point = new POINT { X = x, Y = y };
             if (!ClientToScreen(st.ObsidianHwnd, ref point)) return false;
-            ReleaseAt(st, point);
-            return true;
+            // Don't start a synchronous cross-process style change on a busy
+            // UI thread. Leave ownership and the panel intact for a later retry.
+            IntPtr ignored;
+            if (SendMessageTimeout(st.Hwnd, 0, IntPtr.Zero, IntPtr.Zero, 2, 180, out ignored) == IntPtr.Zero)
+                return false;
+            return ReleaseAt(st, point);
         }
 
-        static void ReleaseAt(DockedWindowState st, POINT p)
+        static bool ReleaseAt(DockedWindowState st, POINT p)
         {
-            DockedWindows.Remove(st.Hwnd.ToInt64());
-            RestoreWindowState(st);
-            // A deliberate drop requests a visible, normal window at the destination.
-            // An ordinary undock still restores the original WINDOWPLACEMENT.
-            if (IsIconic(st.Hwnd) || IsZoomed(st.Hwnd)) ShowWindow(st.Hwnd, SW_RESTORE);
+            // A drag has one destination. Do not apply the previous placement
+            // (including its minimized/maximized state) on the way there.
             MonitorInfo info = new MonitorInfo { size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            RECT r = st.OriginalRect;
             if (GetMonitorInfo(MonitorFromPoint(p, 2), ref info))
+                r = DropBounds(st.OriginalRect, info.work, p);
+
+            if (IsIconic(st.Hwnd) || IsZoomed(st.Hwnd)) ShowWindow(st.Hwnd, SW_RESTORE);
+            RestoreDockFrame(st);
+            bool positioned = SetWindowPos(st.Hwnd, HWND_TOP, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
+                SWP_SHOWWINDOW | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+            if (!positioned || !IsWindowVisible(st.Hwnd) || IsIconic(st.Hwnd) ||
+                GetWindowLongPtr(st.Hwnd, GWLP_HWNDPARENT) == st.ObsidianHwnd)
             {
-                RECT r = DropBounds(st.OriginalRect, info.work, p);
-                SetWindowPos(st.Hwnd, HWND_TOP, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
-                    SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+                // Do not report a successful release or forget a live window on failure.
+                if (IsWindow(st.Hwnd))
+                {
+                    ApplyDockStyle(st);
+                    ApplyWindowPosition(st, true);
+                }
+                return false;
             }
+            DockedWindows.Remove(st.Hwnd.ToInt64());
             SendJson(string.Format("{{\"event\":\"drag_released\",\"hwnd\":\"{0}\"}}", st.Hwnd.ToInt64()));
+            return true;
         }
 
         static void SetHover(WindowDrag drag, string view)
