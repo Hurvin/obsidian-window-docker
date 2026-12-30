@@ -8,15 +8,27 @@ Keep a Word document beside your notes, dock a terminal in the sidebar, or bring
 
 ## English
 
+### What’s new since 1.3.0
+
+- Search open notes, web pages and Windows apps in **vertical tabs**. Turn on **focus mode** to hide the top tab bar and reveal the sidebar from the left edge.
+- Save named **workspaces** on this device. Restore your splits and sidebars, then reconnect running apps. Startup restore is optional.
+- Drag the **⠿** grip out of the sidebar to release a window. Press **Esc** or drag back inside to cancel. This update keeps apps such as Calculator visible after cancellation or reopening the sidebar, and removes obsolete ribbon icons when you delete shortcuts.
+
+Windows may keep keyboard focus in Obsidian after a drop. Click the released window once if you need to type in it.
+
 ### Install or upgrade
 
-1. Download [the plugin ZIP](https://github.com/Hurvin/obsidian-window-docker/releases/latest). Choose the `window-docker-*.zip` file under **Assets**.
+In **Settings → Community plugins**, search for [Window Docker](https://obsidian.md/plugins?id=window-docker) to install it. If already installed, release docked windows and check for updates there.
+
+**Manual installation**
+
+1. Download [window-docker-2.0.3.zip](https://github.com/Hurvin/obsidian-window-docker/releases/download/2.0.3/window-docker-2.0.3.zip).
 2. For a new install, extract the included `window-docker` folder into your vault’s `.obsidian/plugins/` directory. For an upgrade, release docked windows, disable the plugin and replace only `main.js`, `manifest.json` and `styles.css`. Keep your existing `data.json`.
 3. Reload Obsidian and enable **Window Docker** under **Settings → Community plugins**. The first launch compiles the native helper locally.
 
 Already using BRAT? Add `Hurvin/obsidian-window-docker` as the beta plugin repository. The [release page](https://github.com/Hurvin/obsidian-window-docker/releases/latest) also provides the three individual plugin files.
 
-### Vertical tabs and focus mode (2.0.0)
+### Vertical tabs and focus mode
 
 The existing layout stays in place until you opt in. Run **Window Docker → Toggle vertical tabs** or turn on **Vertical tabs** in settings. A separate panel opens below the file explorer. Drag the short line directly above the vertical tabs panel to resize it. Search by title, file path or process, then press Enter to open the first match. Closing an app tab releases its window to the desktop. Pinned tabs have no close button.
 
@@ -24,7 +36,7 @@ The existing layout stays in place until you opt in. Run **Window Docker → Tog
 - **Toggle focus mode** temporarily shows vertical tabs, hides the main horizontal tab labels and enables auto-hide. Run the command again to return. For one-click access, enable **Show focus mode in the ribbon**.
 - To keep both tab lists, turn off **Hide main tab headers with vertical tabs**. Stacked tabs, pop-out windows, title bar controls and the new-tab button remain available. If another plugin controls tab visibility or sidebar collapse, enable that behavior in only one place.
 
-### Save a workspace (1.4.0)
+### Save a workspace
 
 Arrange notes, splits and sidebars, then dock the apps you need. Open **Window Docker → Workspaces** in the command palette, click **Workspaces** in an empty pane, or open the plugin settings. Enter a name such as **Office** and choose **Save current layout**. Saving the same name asks before replacing the layout.
 
@@ -70,13 +82,25 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 
 ## 简体中文
 
+### 从 1.3.0 升级到 2.0.3
+
+- 用**垂直标签页**搜索并切换笔记、网页和 Windows 应用。开启**专注模式**后会隐藏顶部标签栏，鼠标移到左边缘即可展开侧栏。
+- 在本机保存多个**工作区**，恢复分栏和侧栏布局，并重新连接正在运行的应用。可按需开启启动时恢复。
+- 按住 **⠿** 手柄拖出侧栏即可释放窗口，按 **Esc** 或拖回面板可取消。修复取消拖动、恢复最小化窗口或重新展开侧栏后计算器被遮挡的问题，也修复了删除快捷方式后图标残留的问题。
+
+拖出后，Windows 可能仍将键盘焦点留在 Obsidian。需要输入时，点击一次已释放的窗口即可。
+
 ### 安装与升级
 
-1. 下载 [Window Docker 安装包](https://github.com/Hurvin/obsidian-window-docker/releases/latest)，选择发布页附件中的插件 ZIP。
+在「设置 → 第三方插件」中搜索 [Window Docker](https://obsidian.md/plugins?id=window-docker) 并安装。已安装的用户请先释放停靠窗口，再在第三方插件页面检查更新。
+
+**手动安装**
+
+1. 下载 [window-docker-2.0.3.zip](https://github.com/Hurvin/obsidian-window-docker/releases/download/2.0.3/window-docker-2.0.3.zip)。
 2. 首次安装时，将 ZIP 内的 `window-docker` 文件夹解压到笔记库的 `.obsidian/plugins/`。升级时先释放窗口并禁用插件，只替换 `main.js`、`manifest.json` 和 `styles.css`，**保留原有的 `data.json`**。
 3. 重新加载 Obsidian，在「设置 → 第三方插件」启用 Window Docker。首次启用会在本机编译 Windows 辅助程序。使用 BRAT 时可填写仓库名 `Hurvin/obsidian-window-docker`。
 
-### 垂直标签页与专注模式（2.0.0）
+### 垂直标签页与专注模式
 
 升级后默认保留原布局。在命令面板运行「Window Docker 切换垂直标签页」，或在插件设置中打开「垂直标签页」。文件树下方会新增独立面板，将鼠标移到垂直标签上方的短横线，出现上下调整光标后即可拖动分栏。按标题、文件路径或进程名搜索，按回车跳到第一项。关闭外部窗口标签时，应用会回到桌面继续运行。已固定的标签不显示关闭按钮。
 
@@ -84,7 +108,7 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 - 运行「切换专注模式」会临时启用垂直标签、隐藏主区域横向标签并自动收起左侧栏。再次运行即可恢复。也可在设置里开启「在功能区显示专注模式按钮」，一键切换。
 - 想同时保留两种标签，可关闭「使用垂直标签时隐藏主区域横向标签」。堆叠标签、弹出窗口、窗口控制按钮和新建标签按钮不受影响。若其他插件也能隐藏标签或收起侧栏，建议只在一个插件中开启相应功能。
 
-### 保存和恢复工作区（1.4.0）
+### 保存和恢复工作区
 
 先排好笔记、分屏、侧栏和外部窗口，在命令面板中搜索「Window Docker 工作区」，也可点击空白容器右上角或插件设置中的「工作区」。输入「办公」等名称，点击「保存当前布局」。同名保存会先询问是否覆盖。
 
@@ -119,9 +143,11 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 
 ## 日本語
 
-**縦型タブと集中モード（2.0.0）** は初期状態ではオフです。「縦型タブの切り替え」でファイル一覧の下にパネルを追加し、境界線をドラッグして高さを調整できます。ノートやアプリを検索して Enter で開きます。「集中モードの切り替え」で上部のタブを隠し、左端にポインターを移動してサイドバーを表示できます。ピンで固定し、もう一度コマンドを実行すると元の配置に戻ります。
+[Window Docker](https://obsidian.md/plugins?id=window-docker) はコミュニティプラグインからインストールできます。2.0.3 では、ドラッグをキャンセルした後に電卓が隠れる問題と、削除したショートカットのアイコンが残る問題を修正しました。
 
-**ワークスペース（1.4.0）** では、ノート、分割、サイドバー、外部ウィンドウをまとめてこの端末に保存できます。復元時に実行中のアプリを再接続します。起動時の復元は任意で、未起動のアプリは自動で起動しません。
+**縦型タブと集中モード** は初期状態ではオフです。「縦型タブの切り替え」でファイル一覧の下にパネルを追加し、境界線をドラッグして高さを調整できます。ノートやアプリを検索して Enter で開きます。「集中モードの切り替え」で上部のタブを隠し、左端にポインターを移動してサイドバーを表示できます。ピンで固定し、もう一度コマンドを実行すると元の配置に戻ります。
+
+**ワークスペース** では、ノート、分割、サイドバー、外部ウィンドウをまとめてこの端末に保存できます。復元時に実行中のアプリを再接続します。起動時の復元は任意で、未起動のアプリは自動で起動しません。
 
 [インストール用 ZIP](https://github.com/Hurvin/obsidian-window-docker/releases/latest) の `window-docker` フォルダーを保管庫の `.obsidian/plugins/` に展開し、Obsidian で有効にします。更新時は `data.json` を残してください。
 
@@ -129,9 +155,11 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 
 ## Deutsch
 
-**Vertikale Tabs und Fokusmodus (2.0.0)** sind standardmäßig aus. „Vertikale Tabs umschalten“ öffnet eine Liste unter dem Datei-Explorer. Die Höhe lässt sich an der Trennlinie ändern. Suche nach einer Notiz oder App und drücke die Eingabetaste. „Fokusmodus umschalten“ blendet horizontale Tabs und die linke Seitenleiste aus. Bewege den Mauszeiger an den linken Rand oder hefte die Seitenleiste an. Derselbe Befehl stellt die Ansicht wieder her.
+[Window Docker](https://obsidian.md/plugins?id=window-docker) lässt sich über die Community-Plugins installieren. In 2.0.3 bleibt der Rechner nach dem Abbrechen eines Ziehvorgangs sichtbar. Beim Löschen einer Verknüpfung verschwindet auch ihr Symbol.
 
-**Arbeitsbereiche (1.4.0)** speichern Notizen, Aufteilungen, Seitenleisten und externe Fenster auf diesem Gerät. Beim Laden werden laufende Apps wieder verbunden. Die Wiederherstellung beim Start ist optional und startet keine fehlenden Programme.
+**Vertikale Tabs und Fokusmodus** sind standardmäßig aus. „Vertikale Tabs umschalten“ öffnet eine Liste unter dem Datei-Explorer. Die Höhe lässt sich an der Trennlinie ändern. Suche nach einer Notiz oder App und drücke die Eingabetaste. „Fokusmodus umschalten“ blendet horizontale Tabs und die linke Seitenleiste aus. Bewege den Mauszeiger an den linken Rand oder hefte die Seitenleiste an. Derselbe Befehl stellt die Ansicht wieder her.
+
+**Arbeitsbereiche** speichern Notizen, Aufteilungen, Seitenleisten und externe Fenster auf diesem Gerät. Beim Laden werden laufende Apps wieder verbunden. Die Wiederherstellung beim Start ist optional und startet keine fehlenden Programme.
 
 Den Ordner `window-docker` aus dem [Installationspaket](https://github.com/Hurvin/obsidian-window-docker/releases/latest) nach `.obsidian/plugins/` im Vault entpacken und das Plugin aktivieren. Beim Aktualisieren die vorhandene `data.json` behalten.
 

@@ -1,6 +1,10 @@
 # Changelog
 
-## 2.0.3 · Window visibility and ribbon cleanup (unreleased)
+## [2.0.3](https://github.com/Hurvin/obsidian-window-docker/releases/tag/2.0.3) · Vertical tabs, workspaces and window visibility
+
+This release includes all changes since 1.3.0. Versions 1.4.0 through 2.0.2 were development milestones.
+
+### Window visibility and ribbon cleanup
 
 - Repair the stacking order of overlay apps such as Windows Calculator when the Obsidian window covers them. Recheck after canceling a drag, restoring a minimized app, reopening a sidebar or reusing a tab.
 - Request foreground activation once on a user drop. Windows may leave keyboard focus in Obsidian. The visibility check does not force focus or use always-on-top.
@@ -8,7 +12,7 @@
 
 修复计算器仍在面板中却被主窗口遮住、删除快捷方式后旧图标残留的问题。加宽垂直标签上方的分隔线。拖出后请求前台激活，键盘焦点仍由 Windows 决定。
 
-## 2.0.2 · Keep windows visible after a drop (unreleased)
+### 2.0.2 · Keep windows visible after a drop
 
 - Release overlay windows without reparenting them. This avoids an unnecessary hide notification that can affect apps with tray behavior.
 - Move the window straight to the drop point. Closing the tab or using the undock action still restores the saved placement.
@@ -17,7 +21,7 @@
 
 针对微信右侧栏拖出后卡顿、窗口消失的反馈，修复了贴合模式释放时多余的隐藏操作。拖出直接定位到落点，应用暂时无响应时保留挂载供重试。手动释放和关闭标签仍恢复原窗口状态。
 
-## 2.0.1 · Grip drag fix (unreleased)
+### 2.0.1 · Grip drag fix
 
 - Track the drag handle through pointer capture and release at the actual drop point. This also works when an app starts directly in the right sidebar and the drop lands in the editor.
 - Cancel on Escape, pointer loss or a return inside the pane. Keep the native title bar gesture unchanged.
@@ -25,7 +29,7 @@
 
 修复从右侧栏用 ⠿ 手柄拖出时可能没有响应的问题。将手柄拖到笔记区即可释放，按 Esc 或拖回原处可取消。[逐项测试清单](tests/manual-zh.md)
 
-## 2.0.0 · Vertical tabs and focus mode (unreleased)
+### 2.0.0 · Vertical tabs and focus mode
 
 - Add an optional, resizable left sidebar pane for notes, web pages and external windows. Search by title, path or process. Switch to a minimized window or close a tab to return its app to Windows.
 - Add a temporary focus mode with a command and optional ribbon button. Reveal the sidebar at the left edge, pin it open, or keep the original horizontal tabs visible outside focus mode.
@@ -34,7 +38,7 @@
 
 新增可选的垂直标签页和专注模式，支持搜索、切换、关闭标签、悬停展开与固定侧栏。升级默认保留原布局，退出专注模式后恢复此前的侧栏状态。包含 1.4.0 的本地工作区功能。
 
-## 1.4.0 · Local workspaces (unreleased)
+### 1.4.0 · Local workspaces
 
 - Save, rename, replace and delete named layouts with notes, tabs, split sizes, sidebars and external window preferences.
 - Restore matching windows without launching applications automatically. Missing apps get a reconnect or launch action in the original pane.
