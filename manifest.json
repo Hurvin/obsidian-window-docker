@@ -1,7 +1,7 @@
 {
   "id": "window-docker",
   "name": "Window Docker",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "minAppVersion": "1.0.0",
   "description": "Dock Windows apps beside notes, switch with vertical tabs, and save or restore workspaces.",
   "author": "Wu Dongyang",

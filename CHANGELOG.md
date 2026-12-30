@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.3 · Window visibility and ribbon cleanup (unreleased)
+
+- Repair the stacking order of overlay apps such as Windows Calculator when the Obsidian window covers them. Recheck after canceling a drag, restoring a minimized app, reopening a sidebar or reusing a tab.
+- Request foreground activation once on a user drop. Windows may leave keyboard focus in Obsidian. The visibility check does not force focus or use always-on-top.
+- Unregister old ribbon actions when renaming, reordering or removing shortcuts. Widen the native resize handle directly above the vertical tabs panel.
+
+修复计算器仍在面板中却被主窗口遮住、删除快捷方式后旧图标残留的问题。加宽垂直标签上方的分隔线。拖出后请求前台激活，键盘焦点仍由 Windows 决定。
+
 ## 2.0.2 · Keep windows visible after a drop (unreleased)
 
 - Release overlay windows without reparenting them. This avoids an unnecessary hide notification that can affect apps with tray behavior.

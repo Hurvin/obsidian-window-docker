@@ -18,7 +18,7 @@ Already using BRAT? Add `Hurvin/obsidian-window-docker` as the beta plugin repos
 
 ### Vertical tabs and focus mode (2.0.0)
 
-The existing layout stays in place until you opt in. Run **Window Docker → Toggle vertical tabs** or turn on **Vertical tabs** in settings. A separate panel opens below the file explorer. Drag the divider to resize it. Search by title, file path or process, then press Enter to open the first match. Closing an app tab releases its window to the desktop. Pinned tabs have no close button.
+The existing layout stays in place until you opt in. Run **Window Docker → Toggle vertical tabs** or turn on **Vertical tabs** in settings. A separate panel opens below the file explorer. Drag the short line directly above the vertical tabs panel to resize it. Search by title, file path or process, then press Enter to open the first match. Closing an app tab releases its window to the desktop. Pinned tabs have no close button.
 
 - **Auto-hide left sidebar** reveals the sidebar at the left edge of the window. Move away to collapse it, or click the pin to keep it open.
 - **Toggle focus mode** temporarily shows vertical tabs, hides the main horizontal tab labels and enables auto-hide. Run the command again to return. For one-click access, enable **Show focus mode in the ribbon**.
@@ -46,7 +46,7 @@ Open **Window Docker → Open a new window container tab** from the command pale
 | Cancel a drag | Press Esc, or move back inside the original boundary before releasing. |
 | Restore the original placement | Use **Return window to desktop** or close the container tab. To release every window, run **Undock and restore all windows**. |
 
-If the app is busy when you drop the grip, wait for it to respond and try again. Dragging out places a normal window near the pointer within the destination monitor’s work area. The release button and tab close instead try to restore the previous size, position and minimized or maximized state. You can turn drag-in and drag-out off independently.
+If the app is busy when you drop the grip, wait for it to respond and try again. Dragging out places a normal window near the pointer within the destination monitor’s work area. If Windows keeps keyboard focus in Obsidian, click the released window once. The release button and tab close instead try to restore the previous size, position and minimized or maximized state. You can turn drag-in and drag-out off independently.
 
 ### Find and pin apps
 
@@ -66,7 +66,7 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 - **Overlay** is the default for browsers and custom frames. **Child window** uses Win32 `SetParent` for traditional desktop windows. The window menu also offers frame visibility, opacity and realignment.
 - **Discovery** reads user and shared Start menus and Windows App Paths. It skips shortcuts requiring arguments. Refresh to rescan, or wait for the five-minute cache to expire. An installed result means no matching dockable window was found.
 - **Launch paths** stay on the device. For older shortcuts, open the app once and click its ribbon icon, or select an EXE in settings. Store apps, tray-only tools, individual browser tabs and custom launchers may require manual capture.
-- **Native helper** is embedded in `main.js`. On first use, the plugin writes `Win32Helper-2.0.2.cs` and compiles `Win32Helper-2.0.2.exe` with the Windows .NET Framework C# compiler. If startup fails, check that the compiler is available and the plugin folder is writable. [Review the helper source](Win32Helper.cs).
+- **Native helper** is embedded in `main.js`. On first use, the plugin writes `Win32Helper-2.0.3.cs` and compiles `Win32Helper-2.0.3.exe` with the Windows .NET Framework C# compiler. If startup fails, check that the compiler is available and the plugin folder is writable. [Review the helper source](Win32Helper.cs).
 
 ## 简体中文
 
@@ -78,7 +78,7 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 
 ### 垂直标签页与专注模式（2.0.0）
 
-升级后默认保留原布局。在命令面板运行「Window Docker 切换垂直标签页」，或在插件设置中打开「垂直标签页」。文件树下方会新增独立面板，拖动分隔线即可调整高度。按标题、文件路径或进程名搜索，按回车跳到第一项。关闭外部窗口标签时，应用会回到桌面继续运行。已固定的标签不显示关闭按钮。
+升级后默认保留原布局。在命令面板运行「Window Docker 切换垂直标签页」，或在插件设置中打开「垂直标签页」。文件树下方会新增独立面板，将鼠标移到垂直标签上方的短横线，出现上下调整光标后即可拖动分栏。按标题、文件路径或进程名搜索，按回车跳到第一项。关闭外部窗口标签时，应用会回到桌面继续运行。已固定的标签不显示关闭按钮。
 
 - 开启「自动收起左侧栏」后，将鼠标移到窗口左边缘即可展开，移开后收起。点击图钉可保持展开。
 - 运行「切换专注模式」会临时启用垂直标签、隐藏主区域横向标签并自动收起左侧栏。再次运行即可恢复。也可在设置里开启「在功能区显示专注模式按钮」，一键切换。
@@ -106,7 +106,7 @@ Click the pin beside a result to add or remove a ribbon shortcut. A pinned app r
 | 取消拖拽 | 按 Esc，或在松手前拖回原区域。 |
 | 恢复原位置 | 点击释放按钮或关闭容器标签页。也可在命令面板执行「释放并还原所有已固定的外部窗口」。 |
 
-松开手柄时如果应用暂时无响应，插件会保留挂载，等应用恢复后可重试。拖出时窗口会以普通状态显示在落点所在屏幕的可用区域内。点击释放按钮或关闭容器标签页时，插件会尝试恢复原来的位置、大小及最大化或最小化状态，应用继续运行。拖入和拖出可分别关闭。
+松开手柄时如果应用暂时无响应，插件会保留挂载，等应用恢复后可重试。拖出时窗口会以普通状态显示在落点所在屏幕的可用区域内。如果键盘焦点仍在 Obsidian，单击已释放的应用即可输入。点击释放按钮或关闭容器标签页时，插件会尝试恢复原来的位置、大小及最大化或最小化状态，应用继续运行。拖入和拖出可分别关闭。
 
 ### 搜索与快捷方式
 

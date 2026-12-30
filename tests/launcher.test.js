@@ -689,3 +689,46 @@ test("a workspace saved in focus mode retains the original sidebar preference", 
   assert.equal(saved.layout.left.collapsed,false);
   assert.equal(layout.left.collapsed,true);
 });
+
+test("pinned app reuse waits for a collapsed sidebar before resyncing its window", async()=>{
+  const {plugin,leaves}=setup();
+  const calls=[];
+  plugin.app.workspace.revealLeaf=async()=>{await Promise.resolve();calls.push("reveal");};
+  leaves.push({view:{dockedHwnd:"42",dockedProcess:"WINWORD",leaf:{},
+    syncWindowRect:async force=>calls.push(force?"refresh":"cached")}});
+  await plugin.activateOrTogglePinnedApp(word);
+  assert.deepEqual(calls,["reveal","refresh"]);
+});
+
+test("rename, sort and remove dispose registered ribbon actions, including focus", async()=>{
+  const {plugin}=setup();
+  delete plugin.refreshRibbonIcons;
+  const registry=new Map();
+  plugin.addChild=child=>{
+    registry.set(child,[]);
+    child.addRibbonIcon=(icon,title)=>{
+      registry.get(child).push(title);
+      return {addEventListener(){},setAttribute(){}};
+    };
+    return child;
+  };
+  plugin.removeChild=child=>assert.ok(registry.delete(child));
+  plugin.desktop={focus:false};
+  plugin.settings.focusRibbon=true;
+  plugin.refreshFocusRibbon();
+  plugin.settings.pinnedApps=[{...word},{appKey:"excel",label:"Excel",processName:"EXCEL"}];
+  plugin.refreshRibbonIcons();
+  plugin.settings.pinnedApps[0].label="Revised";
+  await plugin.reorderPin("winword","excel");
+  const names=()=>[...registry.values()].flat();
+  assert.equal(names().length,3);
+  assert.equal(names().filter(s=>s.includes("Revised")).length,1);
+  assert.ok(!names().some(s=>s.includes("Word")));
+  await plugin.removePinnedApp("winword");
+  assert.equal(names().length,2);
+  assert.ok(!names().some(s=>s.includes("Revised")));
+  plugin.settings.focusRibbon=false;
+  plugin.refreshFocusRibbon();
+  assert.equal(names().length,1);
+  assert.ok(names()[0].includes("Excel"));
+});

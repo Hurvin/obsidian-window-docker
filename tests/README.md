@@ -9,7 +9,7 @@ Run these from the repository root on Windows. None of the tests need an existin
 - Compile the native helper and run the Windows checks with Python 3 and Tk.
 
 ```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /nowarn:1668 /optimize+ /target:exe /reference:System.Drawing.dll /out:Win32Helper-2.0.2.exe Win32Helper.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /nowarn:1668 /optimize+ /target:exe /reference:System.Drawing.dll /out:Win32Helper-2.0.3.exe Win32Helper.cs
 python tests/windows-smoke.py
 ```
 
@@ -20,6 +20,10 @@ The suite compiles a WinForms sidebar fixture that records hide and minimize not
 The Windows suite also runs `workspace-native.cjs` with Node.js. It compiles the embedded helper in a temporary folder, switches between fixture layouts and checks that the same real target HWND is released, reused and restored. The workspace adapter substitutes for Obsidian layout I/O.
 
 For an in-app check, save a split note and two documents from the same app, switch to a second layout, then restore the first. Check the sidebar, split proportions, deferred tabs, and the previous-layout action. Close one program and reopen the vault with startup restoration enabled. The missing program should remain closed until explicitly started.
+
+### Calculator and ribbon regression
+
+With a dedicated test Calculator in a right sidebar, cancel a grip drag by returning inside, then repeat with Escape. Minimize the app and restore from the tab list. Collapse and reopen the sidebar and reveal the hidden app from the vertical list. Restore the layout and reuse the pinned app. In each case check that the original frame is visible above the host without clicking its taskbar icon. Check visual stacking separately from keyboard focus after a drop. Repeat shortcut rename, reorder and deletion, then trigger a ribbon refresh and check for stale icons.
 
 ### Vertical tabs and focus mode
 

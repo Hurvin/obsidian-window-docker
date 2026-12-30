@@ -684,3 +684,12 @@
 .wd-tab-link span:first-child { display: flex; color: var(--text-muted); }
 .wd-tab-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .wd-tab-row:not(:hover):not(:focus-within) .wd-tab-close { opacity: 0; }
+
+/* A wider native divider only where the vertical tab panel follows a group. */
+.mod-left-split > .workspace-tabs:has(+ .workspace-tabs .wd-tabs) > .workspace-leaf-resize-handle {
+  height: 8px;
+  background: linear-gradient(var(--text-faint), var(--text-faint)) center / 36px 2px no-repeat;
+}
+.mod-left-split > .workspace-tabs:has(+ .workspace-tabs .wd-tabs) > .workspace-leaf-resize-handle:hover {
+  background: linear-gradient(var(--interactive-accent), var(--interactive-accent)) center / 100% 2px no-repeat;
+}

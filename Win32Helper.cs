@@ -32,6 +32,8 @@ namespace ObsidianWindowDocker
         public bool MinimizedByUser;
         public bool InputPassthrough;
         public bool AttachedInput;
+        public int LastOrderCheck;
+        public bool HiddenWithHost;
     }
 
     public class DragZoneInfo
@@ -236,6 +238,9 @@ namespace ObsidianWindowDocker
         static extern IntPtr GetForegroundWindow();
 
         [DllImport("user32.dll")]
+        static extern bool SetForegroundWindow(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
         static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
 
         [DllImport("user32.dll")]
@@ -349,6 +354,8 @@ namespace ObsidianWindowDocker
         const int SW_RESTORE = 9;
 
         const uint GA_ROOT = 2;
+        const uint GW_HWNDPREV = 3;
+        const uint GW_OWNER = 4;
         const int VK_LBUTTON = 0x01;
         const int VK_ESCAPE = 0x1B;
         const int DWMWA_CLOAKED = 14;
@@ -1486,12 +1493,37 @@ namespace ObsidianWindowDocker
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
 
+        // ApplicationFrameWindow can ignore GWLP_HWNDPARENT. A visible
+        // rectangle can then sit entirely behind its host without moving.
+        // Insert immediately above the host, never above an unrelated app.
+        static void EnsureAboveHost(DockedWindowState st)
+        {
+            IntPtr host = st.ObsidianHwnd;
+            if (!IsWindowVisible(host) || IsIconic(host) || !IsWindowVisible(st.Hwnd) ||
+                IsIconic(st.Hwnd) || GetWindow(st.Hwnd, GW_OWNER) == host) return;
+            bool behind = false;
+            EnumWindows((window, unused) => {
+                if (window == st.Hwnd) return false;
+                if (window != host) return true;
+                behind = true;
+                return false;
+            }, IntPtr.Zero);
+            if (!behind) return;
+            IntPtr previous = GetWindow(host, GW_HWNDPREV);
+            if (previous == st.Hwnd) return;
+            if (previous != IntPtr.Zero && (GetWindowLong32(previous, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
+                previous = HWND_TOP;
+            SetWindowPos(st.Hwnd, previous, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        }
+
         static void ApplyWindowPosition(DockedWindowState state, bool forceFrameChanged)
         {
             if (!IsWindow(state.Hwnd) || !IsWindow(state.ObsidianHwnd)) return;
 
             if (Drag != null && Drag.Source == state && state.Visible) return;
             bool obsMinimized = IsIconic(state.ObsidianHwnd);
+            state.HiddenWithHost = obsMinimized && state.Visible;
             if (!state.Visible || state.MinimizedByUser || obsMinimized || state.Width <= 20 || state.Height <= 20)
             {
                 ShowWindow(state.Hwnd, SW_HIDE);
@@ -1520,6 +1552,7 @@ namespace ObsidianWindowDocker
 
             SetWindowPos(state.Hwnd, HWND_TOP, targetX, targetY, state.Width, state.Height, flags);
             MoveWindow(state.Hwnd, targetX, targetY, state.Width, state.Height, true);
+            if (state.Mode != "child") EnsureAboveHost(state);
         }
 
         static void UpdateDockedRect(long hwndVal, int x, int y, int w, int h, bool visible, bool clearMinimized)
@@ -1824,9 +1857,11 @@ namespace ObsidianWindowDocker
                 r = DropBounds(st.OriginalRect, info.work, p);
 
             if (IsIconic(st.Hwnd) || IsZoomed(st.Hwnd)) ShowWindow(st.Hwnd, SW_RESTORE);
+            IntPtr foreground = GetForegroundWindow();
+            bool userDrop = foreground == st.ObsidianHwnd || foreground == st.Hwnd;
             RestoreDockFrame(st);
             bool positioned = SetWindowPos(st.Hwnd, HWND_TOP, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top,
-                SWP_SHOWWINDOW | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+                SWP_SHOWWINDOW | SWP_NOOWNERZORDER | SWP_FRAMECHANGED | (userDrop ? 0u : SWP_NOACTIVATE));
             if (!positioned || !IsWindowVisible(st.Hwnd) || IsIconic(st.Hwnd) ||
                 GetWindowLongPtr(st.Hwnd, GWLP_HWNDPARENT) == st.ObsidianHwnd)
             {
@@ -1839,6 +1874,10 @@ namespace ObsidianWindowDocker
                 return false;
             }
             DockedWindows.Remove(st.Hwnd.ToInt64());
+            // One foreground request per explicit drop, never from a timer.
+            if (userDrop && GetForegroundWindow() == st.ObsidianHwnd)
+                SetForegroundWindow(st.Hwnd);
+            EnsureAboveHost(st);
             SendJson(string.Format("{{\"event\":\"drag_released\",\"hwnd\":\"{0}\"}}", st.Hwnd.ToInt64()));
             return true;
         }
@@ -1970,8 +2009,7 @@ namespace ObsidianWindowDocker
 
                                 if (IsIconic(st.Hwnd) && !IsIconic(st.ObsidianHwnd))
                                 {
-                                    ShowWindow(st.Hwnd, SW_RESTORE);
-                                    ShowWindow(st.Hwnd, SW_HIDE);
+                                    if (IsWindowVisible(st.Hwnd)) ShowWindow(st.Hwnd, SW_HIDE);
                                     if (!st.MinimizedByUser)
                                     {
                                         st.MinimizedByUser = true;
@@ -1991,10 +2029,24 @@ namespace ObsidianWindowDocker
                                 {
                                     if (IsIconic(st.ObsidianHwnd))
                                     {
+                                        st.HiddenWithHost = true;
                                         if (IsWindowVisible(st.Hwnd)) ShowWindow(st.Hwnd, SW_HIDE);
                                     }
                                     else
                                     {
+                                        if (st.HiddenWithHost)
+                                        {
+                                            ApplyWindowPosition(st, false);
+                                            continue;
+                                        }
+                                        // A click on the grip can raise the host without changing
+                                        // either rectangle. Only inspect unowned overlays periodically.
+                                        int now = Environment.TickCount;
+                                        if (unchecked((uint)(now - st.LastOrderCheck)) >= 140)
+                                        {
+                                            st.LastOrderCheck = now;
+                                            EnsureAboveHost(st);
+                                        }
                                         POINT pt = new POINT { X = 0, Y = 0 };
                                         ClientToScreen(st.ObsidianHwnd, ref pt);
                                         RECT curRect;

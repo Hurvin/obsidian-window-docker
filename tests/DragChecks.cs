@@ -55,6 +55,26 @@ namespace ObsidianWindowDocker
             Check(Drag == null, "Escape cancels incoming drag");
             DragZones.Clear();
 
+            // Simulate a packaged app that discards its owner when the host
+            // gains focus. Neither the HWND nor the geometry changes.
+            Check(DockWindow(target, host, "overlay", false, 100, 20, 35, 370, 240), "ownerless fixture dock");
+            DockedWindowState overlay = DockedWindows[id];
+            SetWindowLongPtr(target, GWLP_HWNDPARENT, IntPtr.Zero);
+            const uint noMove = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+            SetWindowPos(target, host, 0, 0, 0, 0, noMove);
+            Check(GetWindow(target, GW_HWNDPREV) == host, "fixture initially behind host");
+            IntPtr focus = GetForegroundWindow();
+            EnsureAboveHost(overlay);
+            Check(GetWindow(host, GW_HWNDPREV) == target, "ownerless window returns above host");
+            Check(GetForegroundWindow() == focus && (GetWindowLong32(target, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0,
+                "repair does not steal keyboard focus or enable always-on-top");
+            UpdateDockedRect(id, 20, 35, 370, 240, false, false);
+            EnsureAboveHost(overlay);
+            Check(!IsWindowVisible(target), "collapsed panel stays hidden");
+            UpdateDockedRect(id, 20, 35, 370, 240, true, false);
+            Check(IsWindowVisible(target), "reopened sidebar restores target");
+            UndockWindow(id);
+
             foreach (string mode in new[] { "overlay", "child" })
             {
                 Check(DockWindow(target, host, mode, false, 100, 20, 35, 370, 240), mode + " dock");
